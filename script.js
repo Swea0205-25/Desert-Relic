@@ -81,10 +81,12 @@ const levels = [
   {
     id: "obelisk-road",
     index: "04",
-    title: "THE OBELISK ROAD",
-    label: "The Obelisk Road",
-    start: { x: 155, y: 380 },
-    relics: [[205, 411], [535, 405], [780, 366]],
+    title: "THE FINAL OBELISK",
+    label: "The Final Obelisk",
+    start: { x: 810, y: 400 },
+    relics: [[169, 384]],
+    relicNames: ["Desert Relic"],
+    timeLimit: 38,
   },
 ];
 let selectedLevel = levels[0];
@@ -138,6 +140,7 @@ const templeRockTiles = new Set(
     ([column, row]) => `${column},${row}`,
   ),
 );
+const finalObstacleTiles = new Set(["7,11"]);
 const tileMap = createTileMap();
 const shiftingSandTiles = tileMap.tiles.map((row, rowIndex) =>
   row.map((type, column) =>
@@ -170,8 +173,20 @@ const templeSandTiles = [
   { column: 19, row: 10, state: "safe", phaseOffset: 10.4 },
   { column: 20, row: 12, state: "safe", phaseOffset: 13 },
 ];
+const finalSandTiles = [
+  { column: 5, row: 12, state: "safe", phaseOffset: 0.4 },
+  { column: 7, row: 12, state: "safe", phaseOffset: 3.1 },
+  { column: 10, row: 12, state: "safe", phaseOffset: 5.2 },
+  { column: 12, row: 12, state: "safe", phaseOffset: 7.5 },
+  { column: 16, row: 12, state: "safe", phaseOffset: 9.1 },
+  { column: 19, row: 12, state: "safe", phaseOffset: 11.2 },
+  { column: 22, row: 12, state: "safe", phaseOffset: 1.7 },
+  { column: 25, row: 12, state: "safe", phaseOffset: 4.8 },
+  { column: 27, row: 12, state: "safe", phaseOffset: 8.4 },
+];
 const sanctuaryActiveSandTiles = [...regularShiftingSandTiles, ...sanctuarySandTiles];
 const templeActiveSandTiles = [...regularShiftingSandTiles, ...templeSandTiles];
+const finalActiveSandTiles = [...regularShiftingSandTiles, ...finalSandTiles];
 const movingBlockers = [
   {
     x: 390,
@@ -240,6 +255,52 @@ const templeMovingBlockers = [
     minY: 310,
     maxY: 362,
     period: 3.2,
+  },
+];
+const finalMovingBlockers = [
+  {
+    x: 760,
+    y: 390,
+    width: 20,
+    height: 26,
+    minX: 760,
+    maxX: 760,
+    minY: 374,
+    maxY: 412,
+    period: 3.1,
+  },
+  {
+    x: 622,
+    y: 400,
+    width: 26,
+    height: 20,
+    minX: 590,
+    maxX: 654,
+    minY: 400,
+    maxY: 400,
+    period: 4.2,
+  },
+  {
+    x: 448,
+    y: 390,
+    width: 18,
+    height: 24,
+    minX: 448,
+    maxX: 448,
+    minY: 364,
+    maxY: 414,
+    period: 3.6,
+  },
+  {
+    x: 292,
+    y: 400,
+    width: 22,
+    height: 20,
+    minX: 264,
+    maxX: 320,
+    minY: 400,
+    maxY: 400,
+    period: 4.8,
   },
 ];
 let movingBlockerElapsed = 0;
@@ -341,13 +402,21 @@ function getTileAt(column, row) {
   ) {
     return terrainTypes.blocked;
   }
+  if (
+    selectedLevel.id === "obelisk-road" &&
+    finalObstacleTiles.has(`${column},${row}`)
+  ) {
+    return terrainTypes.blocked;
+  }
   const levelSandTiles = selectedLevel.tutorial
     ? tutorialSandTiles
     : selectedLevel.id === "sanctuary"
       ? sanctuarySandTiles
       : selectedLevel.id === "temple"
         ? templeSandTiles
-        : [];
+        : selectedLevel.id === "obelisk-road"
+          ? finalSandTiles
+          : [];
   const levelSandTile = levelSandTiles.find(
     (tile) => tile.column === column && tile.row === row,
   );
@@ -370,17 +439,19 @@ function getActiveShiftingSandTiles() {
   if (selectedLevel.tutorial) return tutorialSandTiles;
   if (selectedLevel.id === "sanctuary") return sanctuaryActiveSandTiles;
   if (selectedLevel.id === "temple") return templeActiveSandTiles;
+  if (selectedLevel.id === "obelisk-road") return finalActiveSandTiles;
   return regularShiftingSandTiles;
 }
 
 function getActiveMovingBlockers() {
   if (selectedLevel.id === "sanctuary") return movingBlockers;
   if (selectedLevel.id === "temple") return templeMovingBlockers;
+  if (selectedLevel.id === "obelisk-road") return finalMovingBlockers;
   return [];
 }
 
 function resetMovingBlockers() {
-  for (const blockers of [movingBlockers, templeMovingBlockers]) {
+  for (const blockers of [movingBlockers, templeMovingBlockers, finalMovingBlockers]) {
     for (const blocker of blockers) {
       blocker.x = (blocker.minX + blocker.maxX) / 2;
       blocker.y = (blocker.minY + blocker.maxY) / 2;
@@ -604,6 +675,9 @@ function loadLevel(level) {
   templeSandTiles.forEach((tile) => {
     tile.state = "safe";
   });
+  finalSandTiles.forEach((tile) => {
+    tile.state = "safe";
+  });
   resetMovingBlockers();
   footstepSoundElapsed = 0;
   footstepDustElapsed = 0;
@@ -636,9 +710,11 @@ function loadLevel(level) {
     ? "Follow the marked trail to recover the Sun Seal."
     : level.id === "temple"
       ? "Reach the Ancient Sigil through the narrow temple. Time the gates and shifting sand."
-      : level.relics.length === 1
-        ? "Recover the Sun Seal near the sanctuary. Watch the moving blockers."
-        : "Follow the ancient path to discover three lost relics.";
+      : level.id === "obelisk-road"
+        ? "Reach the Desert Relic at the obelisk. Watch the dangerous sand and moving guardians."
+        : level.relics.length === 1
+          ? "Recover the Sun Seal near the sanctuary. Watch the moving blockers."
+          : "Follow the ancient path to discover three lost relics.";
   updateHud();
 }
 
@@ -724,9 +800,9 @@ function showStateDialog(state) {
       secondary: "Main Menu",
     },
     victory: {
-      eyebrow: "ALL ROUTES COMPLETE",
-      title: "Desert Relic found",
-      description: `You recovered every relic across all routes. Final score: ${score.toLocaleString()}.`,
+      eyebrow: "FINAL VICTORY",
+      title: "The desert remembers",
+      description: `The Desert Relic is restored to the obelisk. Final score: ${score.toLocaleString()}.`,
       primary: "New Expedition",
       secondary: "Main Menu",
     },
@@ -737,6 +813,7 @@ function showStateDialog(state) {
   stateDescription.textContent = details.description;
   statePrimary.querySelector("span:first-child").textContent = details.primary;
   stateSecondary.querySelector("span:first-child").textContent = details.secondary;
+  stateDialog.classList.toggle("is-final-victory", state === "victory");
   if (!stateDialog.open) stateDialog.showModal();
 }
 
@@ -771,14 +848,23 @@ function nextUncompletedLevel() {
 
 function completeCurrentLevel() {
   if (gameState !== "playing") return;
+  const isFinalRoute = selectedLevel.id === "obelisk-road";
   completedLevels.add(selectedLevel.id);
-  spawnCompletionEffect();
-  playCompletionSound();
+  if (isFinalRoute) {
+    spawnFinalVictoryEffect();
+    playFinalVictorySound();
+  } else {
+    spawnCompletionEffect();
+    playCompletionSound();
+  }
   const timeBonus =
     selectedLevel.timeLimit === null ? 0 : Math.ceil(timeRemaining) * 10;
   score += timeBonus;
-  gameMessage.textContent = `Route complete. +${timeBonus} time bonus.`;
-  const nextState = completedLevels.size === levels.length ? "victory" : "completed";
+  gameMessage.textContent = isFinalRoute
+    ? `The Desert Relic is restored. +${timeBonus} time bonus.`
+    : `Route complete. +${timeBonus} time bonus.`;
+  const nextState =
+    isFinalRoute || completedLevels.size === levels.length ? "victory" : "completed";
   setGameState(nextState);
   showStateDialog(nextState);
 }
@@ -1040,6 +1126,23 @@ function spawnCompletionEffect() {
   });
 }
 
+function spawnFinalVictoryEffect() {
+  const colors = ["#fff6d8", "#f8d77f", "#e7ae54", "#c87942", "#92b49c"];
+  spawnEffectRing(player.x, player.y, "#fff5cf", 1.4, 150, 4);
+  spawnEffectRing(player.x, player.y, "#f5d17c", 1.1, 106, 2.5);
+  spawnEffectRing(player.x, player.y, "#d08b4c", 1.7, 72, 1.5);
+  spawnWorldParticles(player.x, player.y - 8, 92, colors, {
+    minSpeed: 38,
+    maxSpeed: 176,
+    minDuration: 1.1,
+    maxDuration: 2,
+    minSize: 1.8,
+    maxSize: 4.2,
+    gravity: 28,
+    shape: "diamond",
+  });
+}
+
 function updateWorldEffects(delta) {
   for (const particle of worldEffects.particles) {
     particle.age += delta;
@@ -1223,6 +1326,13 @@ function playCompletionSound() {
   [523, 659, 784, 1047, 1319].forEach((frequency, index) => {
     playTone(frequency, index * 0.12, 0.38, 0.075, "sine");
   });
+}
+
+function playFinalVictorySound() {
+  [392, 523, 659, 784, 1047, 1319, 1568].forEach((frequency, index) => {
+    playTone(frequency, index * 0.14, 0.52, 0.08, "triangle");
+  });
+  playNoiseBurst(0.9, 1200, 0.035, 3200);
 }
 
 function setSoundEnabled(enabled) {
@@ -1624,6 +1734,46 @@ function drawObelisk() {
   context.restore();
 }
 
+function drawFinalRelicAltar() {
+  context.save();
+  context.fillStyle = "rgba(91, 52, 33, 0.22)";
+  context.beginPath();
+  context.ellipse(169, 392, 40, 8, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#79543c";
+  context.beginPath();
+  context.moveTo(137, 376);
+  context.lineTo(201, 376);
+  context.lineTo(195, 386);
+  context.lineTo(143, 386);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#c08b5b";
+  context.beginPath();
+  context.moveTo(143, 370);
+  context.lineTo(195, 370);
+  context.lineTo(201, 376);
+  context.lineTo(137, 376);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#d5a26c";
+  context.fillRect(148, 387, 42, 4);
+  context.fillStyle = "#a8734c";
+  context.fillRect(151, 348, 36, 5);
+  context.fillRect(155, 353, 28, 5);
+
+  context.strokeStyle = "rgba(247, 215, 151, 0.8)";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.arc(169, 371, 12, Math.PI * 1.08, Math.PI * 1.92);
+  context.moveTo(165, 371);
+  context.lineTo(169, 367);
+  context.lineTo(173, 371);
+  context.stroke();
+  context.restore();
+}
+
 function drawRuins() {
   if (selectedLevel.id === "temple") {
     drawAncientTemple();
@@ -1744,6 +1894,9 @@ function drawRockField() {
   drawRockCluster(471, 372, 0.67, "#ad7954");
   drawRockCluster(638, 435, 0.88, "#a57351");
   drawRockCluster(911, 388, 1.04, "#a16d4b");
+  if (selectedLevel.id === "obelisk-road") {
+    drawRockCluster(242, 368, 0.68, "#a87551");
+  }
   if (selectedLevel.id !== "temple") {
     drawRockCluster(597, 311, 0.62, "#b98258");
     drawRockCluster(896, 220, 0.58, "#b98258");
@@ -2103,6 +2256,7 @@ function render(time) {
   drawPath();
   drawRuins();
   drawRockField();
+  if (selectedLevel.id === "obelisk-road") drawFinalRelicAltar();
   drawMovingBlockers();
   activeRelics().forEach((relic, index) => drawRelic(relic, time, index));
   drawPlayer();

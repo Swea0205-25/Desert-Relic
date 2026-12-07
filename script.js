@@ -14,6 +14,8 @@ const expeditionStatus = document.querySelector("#expedition-status");
 const soundButtons = [...document.querySelectorAll("[data-sound-toggle]")];
 
 const scene = { width: 960, height: 490 };
+const playerCollisionRadius = 7;
+const relicCollisionRadius = 18;
 const movementBounds = {
   left: 20,
   right: scene.width - 20,
@@ -192,29 +194,44 @@ function getTileAt(column, row) {
 function getTileAtPosition(x, y) {
   const column = Math.floor(x / tileMap.tileSize);
   const row = Math.floor(y / tileMap.tileSize);
-  if (
-    relics.some(
-      (relic) =>
-        !relic.collected &&
-        Math.floor(relic.x / tileMap.tileSize) === column &&
-        Math.floor(relic.y / tileMap.tileSize) === row,
-    )
-  ) {
-    return "relic";
-  }
   return getTileAt(column, row);
 }
 
+function circleIntersectsRect(x, y, radius, left, top, right, bottom) {
+  const nearestX = Math.max(left, Math.min(x, right));
+  const nearestY = Math.max(top, Math.min(y, bottom));
+  const distanceX = x - nearestX;
+  const distanceY = y - nearestY;
+  return distanceX * distanceX + distanceY * distanceY < radius * radius;
+}
+
+function circlesOverlap(firstX, firstY, firstRadius, secondX, secondY, secondRadius) {
+  const radius = firstRadius + secondRadius;
+  return (firstX - secondX) ** 2 + (firstY - secondY) ** 2 < radius * radius;
+}
+
 function isBlockedAt(x, y) {
-  const radius = 7;
-  const minColumn = Math.floor((x - radius) / tileMap.tileSize);
-  const maxColumn = Math.floor((x + radius) / tileMap.tileSize);
-  const minRow = Math.floor((y - radius) / tileMap.tileSize);
-  const maxRow = Math.floor((y + radius) / tileMap.tileSize);
+  const minColumn = Math.floor((x - playerCollisionRadius) / tileMap.tileSize);
+  const maxColumn = Math.floor((x + playerCollisionRadius) / tileMap.tileSize);
+  const minRow = Math.floor((y - playerCollisionRadius) / tileMap.tileSize);
+  const maxRow = Math.floor((y + playerCollisionRadius) / tileMap.tileSize);
 
   for (let row = minRow; row <= maxRow; row += 1) {
     for (let column = minColumn; column <= maxColumn; column += 1) {
-      if (getTileAt(column, row) === terrainTypes.blocked) return true;
+      if (
+        getTileAt(column, row) === terrainTypes.blocked &&
+        circleIntersectsRect(
+          x,
+          y,
+          playerCollisionRadius,
+          column * tileMap.tileSize,
+          row * tileMap.tileSize,
+          (column + 1) * tileMap.tileSize,
+          (row + 1) * tileMap.tileSize,
+        )
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -230,16 +247,14 @@ function getSandPhase(tile) {
 }
 
 function playerOverTile(tile) {
-  const radius = 7;
-  const minColumn = Math.floor((player.x - radius) / tileMap.tileSize);
-  const maxColumn = Math.floor((player.x + radius) / tileMap.tileSize);
-  const minRow = Math.floor((player.y + 8 - radius) / tileMap.tileSize);
-  const maxRow = Math.floor((player.y + 8 + radius) / tileMap.tileSize);
-  return (
-    tile.column >= minColumn &&
-    tile.column <= maxColumn &&
-    tile.row >= minRow &&
-    tile.row <= maxRow
+  return circleIntersectsRect(
+    player.x,
+    player.y + 8,
+    playerCollisionRadius,
+    tile.column * tileMap.tileSize,
+    tile.row * tileMap.tileSize,
+    (tile.column + 1) * tileMap.tileSize,
+    (tile.row + 1) * tileMap.tileSize,
   );
 }
 
@@ -1160,7 +1175,17 @@ function update(delta) {
   }
 
   relics.forEach((relic, index) => {
-    if (!relic.collected && Math.hypot(player.x - relic.x, player.y - relic.y) < 27) {
+    if (
+      !relic.collected &&
+      circlesOverlap(
+        player.x,
+        player.y + 8,
+        playerCollisionRadius,
+        relic.x,
+        relic.y,
+        relicCollisionRadius,
+      )
+    ) {
       collectRelic(relic, index);
     }
   });

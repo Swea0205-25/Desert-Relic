@@ -2,6 +2,7 @@ const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const relicStatus = document.querySelector("#relic-count b");
 const gameMessage = document.querySelector("#game-message");
+const sandWarning = document.querySelector("#sand-warning");
 const mainMenu = document.querySelector("#main-menu");
 const levelDialog = document.querySelector("#level-dialog");
 const instructionsDialog = document.querySelector("#instructions-dialog");
@@ -71,6 +72,10 @@ const routeCurves = [
   [[420, 392], [489, 402], [493, 433], [567, 406]],
   [[567, 406], [649, 376], [693, 348], [797, 365]],
 ];
+const safeConnectors = [
+  [[155, 380], [175, 397], [205, 421], [230, 434]],
+  [[535, 380], [535, 390], [535, 400], [535, 405]],
+];
 const obstacleTiles = [
   [4, 9], [5, 9], [4, 10], [5, 10],
   [11, 9], [12, 9], [13, 9], [14, 9], [15, 9],
@@ -80,6 +85,19 @@ const obstacleTiles = [
   [2, 11], [6, 11], [10, 14], [14, 11], [19, 13], [28, 12],
 ];
 const tileMap = createTileMap();
+const shiftingSandTiles = tileMap.tiles.map((row, rowIndex) =>
+  row.map((type, column) =>
+    type === terrainTypes.shifting
+      ? {
+          column,
+          row: rowIndex,
+          state: "safe",
+          phaseOffset: ((column * 7 + rowIndex * 11) % 8) * 0.3,
+        }
+      : null,
+  ),
+);
+const sandCycle = { elapsed: 0, duration: 14 };
 const keys = new Set();
 let previousTime = 0;
 const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -111,21 +129,10 @@ function createTileMap() {
 
   const pathSamples = [];
   for (const curve of routeCurves) {
-    for (let step = 0; step <= 40; step += 1) {
-      const t = step / 40;
-      const inverse = 1 - t;
-      const x =
-        inverse ** 3 * curve[0][0] +
-        3 * inverse ** 2 * t * curve[1][0] +
-        3 * inverse * t ** 2 * curve[2][0] +
-        t ** 3 * curve[3][0];
-      const y =
-        inverse ** 3 * curve[0][1] +
-        3 * inverse ** 2 * t * curve[1][1] +
-        3 * inverse * t ** 2 * curve[2][1] +
-        t ** 3 * curve[3][1];
-      pathSamples.push([x, y]);
-    }
+    addCurveSamples(pathSamples, curve);
+  }
+  for (const curve of safeConnectors) {
+    addCurveSamples(pathSamples, curve);
   }
 
   for (let row = 0; row < rows; row += 1) {
@@ -146,6 +153,24 @@ function createTileMap() {
   return { tileSize, columns, rows, tiles };
 }
 
+function addCurveSamples(samples, curve) {
+  for (let step = 0; step <= 40; step += 1) {
+    const t = step / 40;
+    const inverse = 1 - t;
+    const x =
+      inverse ** 3 * curve[0][0] +
+      3 * inverse ** 2 * t * curve[1][0] +
+      3 * inverse * t ** 2 * curve[2][0] +
+      t ** 3 * curve[3][0];
+    const y =
+      inverse ** 3 * curve[0][1] +
+      3 * inverse ** 2 * t * curve[1][1] +
+      3 * inverse * t ** 2 * curve[2][1] +
+      t ** 3 * curve[3][1];
+    samples.push([x, y]);
+  }
+}
+
 function getTileAt(column, row) {
   if (
     column < 0 ||
@@ -154,6 +179,9 @@ function getTileAt(column, row) {
     row >= tileMap.rows
   ) {
     return terrainTypes.blocked;
+  }
+  if (shiftingSandTiles[row][column]) {
+    return shiftingSandTiles[row][column].state;
   }
   return tileMap.tiles[row][column];
 }
@@ -189,6 +217,85 @@ function isBlockedAt(x, y) {
   return false;
 }
 
+function getSandPhase(tile) {
+  const phaseTime = (sandCycle.elapsed + tile.phaseOffset) % sandCycle.duration;
+  if (phaseTime < 5.5) return "safe";
+  if (phaseTime < 8) return "warning";
+  if (phaseTime < 11) return "shifting";
+  if (phaseTime < 13) return "blocked";
+  return "settling";
+}
+
+function playerOverTile(tile) {
+  const radius = 7;
+  const minColumn = Math.floor((player.x - radius) / tileMap.tileSize);
+  const maxColumn = Math.floor((player.x + radius) / tileMap.tileSize);
+  const minRow = Math.floor((player.y + 8 - radius) / tileMap.tileSize);
+  const maxRow = Math.floor((player.y + 8 + radius) / tileMap.tileSize);
+  return (
+    tile.column >= minColumn &&
+    tile.column <= maxColumn &&
+    tile.row >= minRow &&
+    tile.row <= maxRow
+  );
+}
+
+function canReachEveryRelic() {
+  const startColumn = Math.floor(player.x / tileMap.tileSize);
+  const startRow = Math.floor((player.y + 8) / tileMap.tileSize);
+  if (getTileAt(startColumn, startRow) === "blocked") return false;
+
+  const pending = [[startColumn, startRow]];
+  const visited = new Set([`${startColumn},${startRow}`]);
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  for (let cursor = 0; cursor < pending.length; cursor += 1) {
+    const [column, row] = pending[cursor];
+    for (const [dx, dy] of directions) {
+      const nextColumn = column + dx;
+      const nextRow = row + dy;
+      const key = `${nextColumn},${nextRow}`;
+      if (visited.has(key) || getTileAt(nextColumn, nextRow) === "blocked") continue;
+      visited.add(key);
+      pending.push([nextColumn, nextRow]);
+    }
+  }
+
+  return relics.every((relic) => {
+    if (relic.collected) return true;
+    const column = Math.floor(relic.x / tileMap.tileSize);
+    const row = Math.floor(relic.y / tileMap.tileSize);
+    return visited.has(`${column},${row}`);
+  });
+}
+
+function updateShiftingSand(delta) {
+  if (!gameStarted) return;
+  sandCycle.elapsed += delta;
+  const newlyBlocked = [];
+
+  for (const row of shiftingSandTiles) {
+    for (const tile of row) {
+      if (!tile) continue;
+      const nextState = getSandPhase(tile);
+      tile.state = nextState === "blocked" && playerOverTile(tile) ? "warning" : nextState;
+      if (tile.state === "blocked") newlyBlocked.push(tile);
+    }
+  }
+
+  if (!canReachEveryRelic()) {
+    for (const tile of newlyBlocked) {
+      tile.state = "warning";
+      if (canReachEveryRelic()) break;
+    }
+  }
+
+  const warningVisible = shiftingSandTiles.some((row) =>
+    row.some((tile) => tile && tile.state === "warning"),
+  );
+  sandWarning.hidden = !warningVisible;
+}
+
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -208,6 +315,16 @@ function loadLevel(level) {
   selectedLevel = level;
   player.x = level.start.x;
   player.y = level.start.y;
+  player.moving = false;
+  player.walkTime = 0;
+  player.direction = "down";
+  sandCycle.elapsed = 0;
+  shiftingSandTiles.forEach((row) => {
+    row.forEach((tile) => {
+      if (tile) tile.state = "safe";
+    });
+  });
+  sandWarning.hidden = true;
   relics.forEach((relic, index) => {
     relic.x = level.relics[index][0];
     relic.y = level.relics[index][1];
@@ -346,6 +463,19 @@ function traceRoute() {
   }
 }
 
+function traceCurve(curve) {
+  context.beginPath();
+  context.moveTo(curve[0][0], curve[0][1]);
+  context.bezierCurveTo(
+    curve[1][0],
+    curve[1][1],
+    curve[2][0],
+    curve[2][1],
+    curve[3][0],
+    curve[3][1],
+  );
+}
+
 function drawPath() {
   context.save();
   context.lineCap = "round";
@@ -363,6 +493,24 @@ function drawPath() {
   context.lineWidth = 2;
   context.setLineDash([3, 10]);
   context.stroke();
+  context.setLineDash([]);
+
+  for (const curve of safeConnectors) {
+    traceCurve(curve);
+    context.strokeStyle = "rgba(111, 69, 43, 0.18)";
+    context.lineWidth = 41;
+    context.stroke();
+    traceCurve(curve);
+    context.strokeStyle = "#dcb17a";
+    context.lineWidth = 34;
+    context.stroke();
+    traceCurve(curve);
+    context.strokeStyle = "rgba(248, 218, 169, 0.4)";
+    context.lineWidth = 1.5;
+    context.setLineDash([3, 9]);
+    context.stroke();
+    context.setLineDash([]);
+  }
   context.restore();
 }
 
@@ -370,22 +518,65 @@ function drawTileMap(time) {
   context.save();
   for (let row = 9; row < tileMap.rows; row += 1) {
     for (let column = 0; column < tileMap.columns; column += 1) {
-      if (getTileAt(column, row) !== terrainTypes.shifting) continue;
+      const tile = shiftingSandTiles[row][column];
+      if (!tile) continue;
 
       const x = column * tileMap.tileSize;
       const y = row * tileMap.tileSize;
-      context.fillStyle = "rgba(191, 122, 74, 0.2)";
+      context.fillStyle = {
+        safe: "rgba(216, 167, 107, 0.13)",
+        warning: "rgba(234, 173, 82, 0.38)",
+        shifting: "rgba(190, 117, 62, 0.34)",
+        blocked: "rgba(107, 65, 46, 0.43)",
+        settling: "rgba(205, 158, 105, 0.2)",
+      }[tile.state];
       context.fillRect(x, y, tileMap.tileSize, tileMap.tileSize);
-      context.strokeStyle = "rgba(245, 204, 148, 0.42)";
+      context.strokeStyle = tile.state === "warning"
+        ? "rgba(167, 93, 46, 0.8)"
+        : "rgba(245, 204, 148, 0.48)";
       context.lineWidth = 1;
       context.strokeRect(x + 1, y + 1, tileMap.tileSize - 2, tileMap.tileSize - 2);
 
-      for (let line = 0; line < 2; line += 1) {
-        const offset = Math.sin(time / 420 + column + row + line) * 2;
-        const lineY = y + 11 + line * 10 + offset;
+      if (tile.state === "shifting" || tile.state === "settling") {
+        context.strokeStyle = "rgba(255, 224, 172, 0.65)";
+        for (let line = 0; line < 2; line += 1) {
+          const offset = Math.sin(time / 190 + column + row + line) * 3;
+          const lineY = y + 11 + line * 10 + offset;
+          context.beginPath();
+          context.moveTo(x + 5, lineY);
+          context.quadraticCurveTo(x + 15, lineY - 3, x + 26, lineY);
+          context.stroke();
+        }
+        context.fillStyle = "rgba(255, 238, 195, 0.72)";
         context.beginPath();
-        context.moveTo(x + 5, lineY);
-        context.quadraticCurveTo(x + 15, lineY - 3, x + 26, lineY);
+        context.arc(x + 7 + ((time / 90 + row * 7) % 18), y + 26, 1.3, 0, Math.PI * 2);
+        context.fill();
+      } else if (tile.state === "warning") {
+        const pulse = 1 + Math.sin(time / 120 + column) * 0.08;
+        context.save();
+        context.translate(x + 16, y + 16);
+        context.scale(pulse, pulse);
+        context.fillStyle = "#a85d36";
+        context.beginPath();
+        context.moveTo(0, -9);
+        context.lineTo(9, 7);
+        context.lineTo(-9, 7);
+        context.closePath();
+        context.fill();
+        context.fillStyle = "#fff4df";
+        context.font = "bold 10px sans-serif";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText("!", 0, 2);
+        context.restore();
+      } else if (tile.state === "blocked") {
+        context.strokeStyle = "rgba(94, 51, 37, 0.75)";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(x + 8, y + 8);
+        context.lineTo(x + 24, y + 24);
+        context.moveTo(x + 24, y + 8);
+        context.lineTo(x + 8, y + 24);
         context.stroke();
       }
     }
@@ -747,6 +938,7 @@ function drawPlayer() {
 }
 
 function update(delta) {
+  updateShiftingSand(delta);
   let dx = 0;
   let dy = 0;
 
@@ -762,7 +954,12 @@ function update(delta) {
         : dy > 0 ? "down" : "up";
     const length = Math.hypot(dx, dy);
     const terrain = getTileAtPosition(player.x, player.y + 8);
-    const speed = terrain === terrainTypes.shifting ? player.speed * 0.52 : player.speed;
+    const speedMultiplier = {
+      warning: 0.68,
+      shifting: 0.42,
+      settling: 0.82,
+    }[terrain] ?? 1;
+    const speed = player.speed * speedMultiplier;
     const previousX = player.x;
     const previousY = player.y;
     const nextX = Math.max(

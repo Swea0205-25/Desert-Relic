@@ -166,6 +166,46 @@ h1 em {
   gap: 9px;
 }
 
+.sand-warning {
+  position: absolute;
+  top: 47px;
+  left: 22px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid rgba(151, 92, 48, 0.34);
+  border-radius: 2px;
+  background: rgba(251, 231, 190, 0.88);
+  box-shadow: 0 2px 8px rgba(90, 58, 31, 0.08);
+  color: #82542f;
+  font: 8px var(--mono);
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+.sand-warning[hidden] {
+  display: none;
+}
+
+.sand-warning > span:first-child {
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  border-radius: 50%;
+  background: #b96c3e;
+  color: #fff3da;
+  font: 700 10px "DM Sans", sans-serif;
+}
+
+.sand-warning b {
+  margin-left: 4px;
+  color: #a45b3e;
+  font-weight: 500;
+}
+
 .scene-label-index {
   color: #a45b3e;
 }
@@ -343,6 +383,18 @@ kbd {
     top: 14px;
     left: 13px;
     font-size: 8px;
+  }
+
+  .sand-warning {
+    top: 38px;
+    left: 12px;
+    gap: 5px;
+    padding: 5px 6px;
+    font-size: 7px;
+  }
+
+  .sand-warning b {
+    margin-left: 2px;
   }
 
   .relic-counter {

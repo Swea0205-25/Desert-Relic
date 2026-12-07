@@ -12,7 +12,20 @@ const expeditionStatus = document.querySelector("#expedition-status");
 const soundButtons = [...document.querySelectorAll("[data-sound-toggle]")];
 
 const scene = { width: 960, height: 490 };
-const player = { x: 155, y: 380, speed: 190 };
+const movementBounds = {
+  left: 20,
+  right: scene.width - 20,
+  top: 315,
+  bottom: scene.height - 19,
+};
+const player = {
+  x: 155,
+  y: 380,
+  speed: 190,
+  direction: "down",
+  moving: false,
+  walkTime: 0,
+};
 const levels = [
   {
     id: "sanctuary",
@@ -466,40 +479,112 @@ function drawRelic(relic, time, index) {
 }
 
 function drawPlayer() {
+  const stride = player.moving ? Math.sin(player.walkTime) * 4 : 0;
+  const bounce = player.moving ? Math.abs(Math.sin(player.walkTime * 2)) * 1.2 : 0;
+
   context.save();
-  context.translate(player.x, player.y);
+  context.translate(player.x, player.y - bounce);
+  if (player.direction === "left") context.scale(-1, 1);
 
   context.fillStyle = "rgba(86, 54, 34, 0.23)";
   context.beginPath();
-  context.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2);
+  context.ellipse(0, 13 + bounce, 14, 5, 0, 0, Math.PI * 2);
   context.fill();
 
   context.strokeStyle = "#604333";
-  context.lineWidth = 4;
+  context.lineWidth = 3.5;
   context.lineCap = "round";
   context.beginPath();
   context.moveTo(-4, 4);
-  context.lineTo(-6, 12);
+  context.lineTo(-5 - stride, 12);
   context.moveTo(4, 4);
-  context.lineTo(6, 12);
+  context.lineTo(5 + stride, 12);
   context.stroke();
-
-  context.fillStyle = "#f0e2c6";
+  context.fillStyle = "#5d4031";
   context.beginPath();
-  context.ellipse(0, -1, 8, 11, 0, 0, Math.PI * 2);
+  context.ellipse(-5 - stride, 12, 3.5, 2, 0, 0, Math.PI * 2);
+  context.ellipse(5 + stride, 12, 3.5, 2, 0, 0, Math.PI * 2);
   context.fill();
 
-  context.fillStyle = "#aa6042";
+  context.fillStyle = "#bd8158";
   context.beginPath();
-  context.arc(0, -12, 6, 0, Math.PI * 2);
+  context.moveTo(-7, -5);
+  context.quadraticCurveTo(0, -9, 7, -5);
+  context.lineTo(8, 5);
+  context.lineTo(5, 9);
+  context.lineTo(-5, 9);
+  context.lineTo(-8, 5);
+  context.closePath();
   context.fill();
-  context.fillRect(-8, -14, 16, 3);
 
-  context.strokeStyle = "#815640";
+  context.fillStyle = "#ead9bc";
+  context.beginPath();
+  context.moveTo(-5, -5);
+  context.lineTo(0, -7);
+  context.lineTo(5, -5);
+  context.lineTo(4, 4);
+  context.lineTo(0, 7);
+  context.lineTo(-4, 4);
+  context.closePath();
+  context.fill();
+
+  context.strokeStyle = "#ead9bc";
   context.lineWidth = 3;
   context.beginPath();
-  context.moveTo(7, -3);
-  context.lineTo(11, 4);
+  context.moveTo(-6, -3);
+  context.lineTo(-8 - stride * 0.45, 3);
+  context.moveTo(6, -3);
+  context.lineTo(8 + stride * 0.45, 3);
+  context.stroke();
+
+  context.fillStyle = "#754b36";
+  context.beginPath();
+  context.ellipse(0, -12, 5.8, 6.6, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#d8a27a";
+  context.beginPath();
+  context.ellipse(0, -10.8, 4.4, 5.2, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#a85d40";
+  context.beginPath();
+  context.ellipse(0, -16, 5.6, 3.3, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillRect(-8, -14, 16, 2.5);
+
+  if (player.direction === "down") {
+    context.fillStyle = "#4a352b";
+    context.beginPath();
+    context.arc(-2, -11, 0.65, 0, Math.PI * 2);
+    context.arc(2, -11, 0.65, 0, Math.PI * 2);
+    context.fill();
+  } else if (player.direction === "right") {
+    context.fillStyle = "#e5b184";
+    context.beginPath();
+    context.moveTo(3, -12);
+    context.lineTo(8, -10);
+    context.lineTo(3, -8);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#4a352b";
+    context.beginPath();
+    context.arc(2, -12, 0.65, 0, Math.PI * 2);
+    context.fill();
+  } else if (player.direction === "up") {
+    context.fillStyle = "#754b36";
+    context.beginPath();
+    context.arc(0, -10, 4.5, Math.PI, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#d18b58";
+    context.beginPath();
+    context.arc(0, -15, 5.5, Math.PI, Math.PI * 2);
+    context.fill();
+  }
+
+  context.strokeStyle = "rgba(113, 77, 52, 0.7)";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(-3, 5);
+  context.lineTo(3, 5);
   context.stroke();
   context.restore();
 }
@@ -514,13 +599,26 @@ function update(delta) {
   if (keys.has("arrowdown") || keys.has("s")) dy += 1;
 
   if (dx !== 0 || dy !== 0) {
+    player.direction =
+      Math.abs(dx) > Math.abs(dy)
+        ? dx > 0 ? "right" : "left"
+        : dy > 0 ? "down" : "up";
     const length = Math.hypot(dx, dy);
-    player.x += (dx / length) * player.speed * delta;
-    player.y += (dy / length) * player.speed * delta;
+    const nextX = Math.max(
+      movementBounds.left,
+      Math.min(movementBounds.right, player.x + (dx / length) * player.speed * delta),
+    );
+    const nextY = Math.max(
+      movementBounds.top,
+      Math.min(movementBounds.bottom, player.y + (dy / length) * player.speed * delta),
+    );
+    player.moving = nextX !== player.x || nextY !== player.y;
+    player.x = nextX;
+    player.y = nextY;
+    if (player.moving) player.walkTime += delta * 11;
+  } else {
+    player.moving = false;
   }
-
-  player.x = Math.max(20, Math.min(scene.width - 20, player.x));
-  player.y = Math.max(315, Math.min(scene.height - 19, player.y));
 
   for (const relic of relics) {
     if (!relic.collected && Math.hypot(player.x - relic.x, player.y - relic.y) < 27) {

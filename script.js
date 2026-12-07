@@ -44,6 +44,9 @@ const player = {
   direction: "down",
   moving: false,
   walkTime: 0,
+  bump: 0,
+  bumpX: 0,
+  bumpY: 0,
 };
 const levels = [
   {
@@ -95,6 +98,7 @@ const relics = [
 ];
 const relicNames = ["Sun Seal", "Dune Scarab", "Ancient Sigil"];
 const collectionEffects = { rings: [], sparks: [], labels: [] };
+const worldEffects = { particles: [], rings: [] };
 const terrainTypes = {
   sand: "sand",
   path: "path",
@@ -185,7 +189,16 @@ const keys = new Set();
 let previousTime = 0;
 const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
 let audioContext = null;
+let masterGain = null;
+let ambientNoiseBuffer = null;
+let ambientSource = null;
+let ambientLfo = null;
+let ambientLfoGain = null;
 let soundEnabled = false;
+let footstepSoundElapsed = 0;
+let footstepDustElapsed = 0;
+let collisionFeedbackCooldown = 0;
+let sandSoundCooldown = 0;
 
 function createTileMap() {
   const tileSize = 32;
@@ -430,12 +443,24 @@ function canReachEveryRelic() {
 function updateShiftingSand(delta) {
   if (gameState !== "playing") return;
   sandCycle.elapsed += delta;
+  sandSoundCooldown = Math.max(0, sandSoundCooldown - delta);
   const newlyBlocked = [];
 
   const activeTiles = getActiveShiftingSandTiles();
   for (const tile of activeTiles) {
+    const previousState = tile.state;
     const nextState = getSandPhase(tile);
     tile.state = nextState === "blocked" && playerOverTile(tile) ? "warning" : nextState;
+    if (tile.state !== previousState && tile.state === "shifting") {
+      spawnSandParticles(
+        (tile.column + 0.5) * tileMap.tileSize,
+        (tile.row + 0.5) * tileMap.tileSize,
+      );
+      if (sandSoundCooldown === 0) {
+        playSandShiftSound();
+        sandSoundCooldown = 0.45;
+      }
+    }
     if (tile.state === "blocked") newlyBlocked.push(tile);
   }
 
@@ -472,6 +497,9 @@ function loadLevel(level) {
   player.moving = false;
   player.walkTime = 0;
   player.direction = "down";
+  player.bump = 0;
+  player.bumpX = 0;
+  player.bumpY = 0;
   sandCycle.elapsed = 0;
   shiftingSandTiles.forEach((row) => {
     row.forEach((tile) => {
@@ -485,6 +513,12 @@ function loadLevel(level) {
     tile.state = "safe";
   });
   movingBlockerElapsed = 0;
+  footstepSoundElapsed = 0;
+  footstepDustElapsed = 0;
+  collisionFeedbackCooldown = 0;
+  sandSoundCooldown = 0;
+  worldEffects.particles.length = 0;
+  worldEffects.rings.length = 0;
   sandWarning.hidden = true;
   relics.forEach((relic, index) => {
     const position = level.relics[index];
@@ -552,6 +586,11 @@ function updateHud() {
 function setGameState(state) {
   gameState = state;
   keys.clear();
+  if (state !== "playing") {
+    player.moving = false;
+    footstepSoundElapsed = 0;
+    footstepDustElapsed = 0;
+  }
   expeditionStatus.textContent = {
     menu: "AWAITING DEPARTURE",
     tutorial: "TRAINING BRIEFING",
@@ -639,6 +678,8 @@ function nextUncompletedLevel() {
 function completeCurrentLevel() {
   if (gameState !== "playing") return;
   completedLevels.add(selectedLevel.id);
+  spawnCompletionEffect();
+  playCompletionSound();
   const timeBonus =
     selectedLevel.timeLimit === null ? 0 : Math.ceil(timeRemaining) * 10;
   score += timeBonus;
@@ -691,7 +732,7 @@ function collectRelic(relic, index) {
   score += 100;
   updateHud();
   spawnCollectionEffect(relic, name);
-  playChime();
+  playRelicSound();
   gameMessage.textContent =
     found === availableRelics.length
       ? "All relics recovered. Route complete."
@@ -792,35 +833,302 @@ function drawCollectionEffects() {
   context.restore();
 }
 
-function playChime() {
-  if (!soundEnabled || !AudioContextConstructor) return;
-  if (!audioContext) audioContext = new AudioContextConstructor();
+function spawnWorldParticles(x, y, count, colors, options = {}) {
+  const {
+    minSpeed = 18,
+    maxSpeed = 58,
+    minDuration = 0.3,
+    maxDuration = 0.65,
+    minSize = 1.2,
+    maxSize = 2.8,
+    gravity = 24,
+    shape = "circle",
+  } = options;
 
-  const playTone = () => {
-    if (!soundEnabled) return;
-    const now = audioContext.currentTime;
-    const oscillator = audioContext.createOscillator();
-    const volume = audioContext.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(560, now);
-    oscillator.frequency.exponentialRampToValueAtTime(820, now + 0.14);
-    volume.gain.setValueAtTime(0.0001, now);
-    volume.gain.exponentialRampToValueAtTime(0.13, now + 0.025);
-    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-    oscillator.connect(volume);
-    volume.connect(audioContext.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.35);
-  };
-
-  if (audioContext.state === "suspended") {
-    audioContext.resume().then(playTone).catch(() => {
-      setSoundEnabled(false);
-      gameMessage.textContent = "Sound could not be enabled in this browser.";
+  for (let index = 0; index < count; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = minSpeed + Math.random() * (maxSpeed - minSpeed);
+    worldEffects.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - speed * 0.22,
+      size: minSize + Math.random() * (maxSize - minSize),
+      color: colors[index % colors.length],
+      gravity,
+      shape,
+      age: 0,
+      duration: minDuration + Math.random() * (maxDuration - minDuration),
     });
-  } else {
-    playTone();
   }
+
+  if (worldEffects.particles.length > 240) {
+    worldEffects.particles.splice(0, worldEffects.particles.length - 240);
+  }
+}
+
+function spawnEffectRing(x, y, color, duration, maxRadius, lineWidth = 2) {
+  worldEffects.rings.push({
+    x,
+    y,
+    color,
+    duration,
+    maxRadius,
+    lineWidth,
+    age: 0,
+  });
+}
+
+function spawnSandParticles(x, y) {
+  spawnWorldParticles(x, y, 9, ["#e6c18d", "#d4a671", "#f0d7a8"], {
+    minSpeed: 12,
+    maxSpeed: 44,
+    minDuration: 0.3,
+    maxDuration: 0.58,
+    minSize: 1,
+    maxSize: 2.2,
+    gravity: 34,
+  });
+}
+
+function spawnFootstepDust() {
+  const footX = player.x + (Math.sin(player.walkTime) > 0 ? -5 : 5);
+  spawnWorldParticles(footX, player.y + 12, 2, ["#d9b786", "#edcea0"], {
+    minSpeed: 5,
+    maxSpeed: 17,
+    minDuration: 0.2,
+    maxDuration: 0.36,
+    minSize: 1.1,
+    maxSize: 1.9,
+    gravity: 12,
+  });
+}
+
+function spawnCollisionEffect(x, y, dx, dy) {
+  spawnEffectRing(x, y, "#f5d6a5", 0.28, 19, 1.8);
+  spawnWorldParticles(x, y, 7, ["#b56b45", "#d19a68", "#f0d2a0"], {
+    minSpeed: 22,
+    maxSpeed: 70,
+    minDuration: 0.2,
+    maxDuration: 0.42,
+    minSize: 1.2,
+    maxSize: 2.5,
+    gravity: 30,
+    shape: "diamond",
+  });
+  player.bump = 0.18;
+  player.bumpX = Math.sign(dx);
+  player.bumpY = Math.sign(dy);
+}
+
+function reportCollision(blockedX, blockedY, dx, dy) {
+  if ((!blockedX && !blockedY) || collisionFeedbackCooldown > 0) return;
+  collisionFeedbackCooldown = 0.3;
+  const impactX = player.x + (blockedX ? Math.sign(dx) * 8 : 0);
+  const impactY = player.y + 8 + (blockedY ? Math.sign(dy) * 8 : 0);
+  spawnCollisionEffect(impactX, impactY, dx, dy);
+  playCollisionSound();
+}
+
+function spawnCompletionEffect() {
+  const colors = ["#fff0bd", "#f7d27b", "#d7904f", "#93a78b", "#f4e3bf"];
+  spawnEffectRing(player.x, player.y, "#fff0bc", 0.95, 92, 3);
+  spawnEffectRing(player.x, player.y, "#e4bd70", 0.7, 57, 1.5);
+  spawnWorldParticles(player.x, player.y - 7, 42, colors, {
+    minSpeed: 48,
+    maxSpeed: 142,
+    minDuration: 0.75,
+    maxDuration: 1.35,
+    minSize: 1.8,
+    maxSize: 3.8,
+    gravity: 42,
+    shape: "diamond",
+  });
+}
+
+function updateWorldEffects(delta) {
+  for (const particle of worldEffects.particles) {
+    particle.age += delta;
+    particle.x += particle.vx * delta;
+    particle.y += particle.vy * delta;
+    particle.vy += particle.gravity * delta;
+    particle.vx *= 1 - Math.min(delta * 1.5, 0.08);
+  }
+  worldEffects.particles = worldEffects.particles.filter(
+    (particle) => particle.age < particle.duration,
+  );
+
+  for (const ring of worldEffects.rings) ring.age += delta;
+  worldEffects.rings = worldEffects.rings.filter(
+    (ring) => ring.age < ring.duration,
+  );
+}
+
+function drawWorldEffects() {
+  context.save();
+  for (const ring of worldEffects.rings) {
+    const progress = ring.age / ring.duration;
+    context.globalAlpha = (1 - progress) * 0.8;
+    context.strokeStyle = ring.color;
+    context.lineWidth = ring.lineWidth * (1 - progress * 0.4);
+    context.beginPath();
+    context.arc(ring.x, ring.y, 3 + progress * ring.maxRadius, 0, Math.PI * 2);
+    context.stroke();
+  }
+
+  for (const particle of worldEffects.particles) {
+    const progress = particle.age / particle.duration;
+    context.globalAlpha = 1 - progress;
+    context.fillStyle = particle.color;
+    if (particle.shape === "diamond") {
+      context.save();
+      context.translate(particle.x, particle.y);
+      context.rotate(progress * Math.PI * 1.7);
+      context.fillRect(-particle.size / 2, -particle.size, particle.size, particle.size * 2);
+      context.restore();
+    } else {
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.size * (1 - progress * 0.35), 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
+}
+
+function initializeAudio() {
+  if (audioContext) return;
+  audioContext = new AudioContextConstructor();
+  masterGain = audioContext.createGain();
+  masterGain.gain.setValueAtTime(0, audioContext.currentTime);
+  masterGain.connect(audioContext.destination);
+
+  const noiseLength = Math.floor(audioContext.sampleRate * 2);
+  ambientNoiseBuffer = audioContext.createBuffer(1, noiseLength, audioContext.sampleRate);
+  const noise = ambientNoiseBuffer.getChannelData(0);
+  for (let index = 0; index < noise.length; index += 1) {
+    noise[index] = Math.random() * 2 - 1;
+  }
+}
+
+function startDesertAmbience() {
+  if (!audioContext || !masterGain || ambientSource) return;
+
+  const filter = audioContext.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(620, audioContext.currentTime);
+  filter.Q.setValueAtTime(0.45, audioContext.currentTime);
+
+  const windGain = audioContext.createGain();
+  windGain.gain.setValueAtTime(0.034, audioContext.currentTime);
+  ambientLfo = audioContext.createOscillator();
+  ambientLfo.frequency.setValueAtTime(0.12, audioContext.currentTime);
+  ambientLfoGain = audioContext.createGain();
+  ambientLfoGain.gain.setValueAtTime(0.012, audioContext.currentTime);
+  ambientLfo.connect(ambientLfoGain);
+  ambientLfoGain.connect(windGain.gain);
+
+  ambientSource = audioContext.createBufferSource();
+  ambientSource.buffer = ambientNoiseBuffer;
+  ambientSource.loop = true;
+  ambientSource.connect(filter);
+  filter.connect(windGain);
+  windGain.connect(masterGain);
+  ambientSource.start();
+  ambientLfo.start();
+}
+
+function stopDesertAmbience() {
+  if (ambientSource) {
+    ambientSource.stop();
+    ambientSource.disconnect();
+    ambientSource = null;
+  }
+  if (ambientLfo) {
+    ambientLfo.stop();
+    ambientLfo.disconnect();
+    ambientLfo = null;
+  }
+  if (ambientLfoGain) {
+    ambientLfoGain.disconnect();
+    ambientLfoGain = null;
+  }
+}
+
+function audioNow() {
+  if (!soundEnabled || !audioContext || audioContext.state !== "running") return null;
+  return audioContext.currentTime;
+}
+
+function playTone(frequency, delay, duration, peak, type = "sine") {
+  const now = audioNow();
+  if (now === null || !masterGain) return;
+
+  const start = now + delay;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, start);
+  envelope.gain.setValueAtTime(0.0001, start);
+  envelope.gain.exponentialRampToValueAtTime(peak, start + 0.025);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  oscillator.connect(envelope);
+  envelope.connect(masterGain);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.02);
+}
+
+function playNoiseBurst(duration, startFrequency, peak, endFrequency = startFrequency) {
+  const now = audioNow();
+  if (now === null || !masterGain || !ambientNoiseBuffer) return;
+
+  const source = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
+  const envelope = audioContext.createGain();
+  source.buffer = ambientNoiseBuffer;
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(startFrequency, now);
+  if (endFrequency !== startFrequency) {
+    filter.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+  }
+  envelope.gain.setValueAtTime(0.0001, now);
+  envelope.gain.exponentialRampToValueAtTime(peak, now + Math.min(0.025, duration / 3));
+  envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  source.connect(filter);
+  filter.connect(envelope);
+  envelope.connect(masterGain);
+  source.start(now);
+  source.stop(now + duration + 0.02);
+}
+
+function playToggleSound() {
+  playTone(680, 0, 0.22, 0.065);
+}
+
+function playFootstepSound() {
+  playNoiseBurst(0.095, 780, 0.035, 430);
+  playTone(108, 0, 0.075, 0.025, "triangle");
+}
+
+function playSandShiftSound() {
+  playNoiseBurst(0.62, 340, 0.06, 1100);
+}
+
+function playCollisionSound() {
+  playNoiseBurst(0.16, 300, 0.095, 135);
+  playTone(92, 0, 0.13, 0.055, "triangle");
+}
+
+function playRelicSound() {
+  [587, 784, 1175].forEach((frequency, index) => {
+    playTone(frequency, index * 0.11, 0.31, 0.075, "triangle");
+  });
+  playNoiseBurst(0.24, 1900, 0.025, 900);
+}
+
+function playCompletionSound() {
+  [523, 659, 784, 1047, 1319].forEach((frequency, index) => {
+    playTone(frequency, index * 0.12, 0.38, 0.075, "sine");
+  });
 }
 
 function setSoundEnabled(enabled) {
@@ -835,7 +1143,31 @@ function setSoundEnabled(enabled) {
       button.setAttribute("aria-label", soundEnabled ? "Turn sound off" : "Turn sound on");
     }
   });
-  if (soundEnabled) playChime();
+  if (!soundEnabled) {
+    if (audioContext && masterGain) {
+      masterGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.04);
+      window.setTimeout(() => {
+        if (!soundEnabled) stopDesertAmbience();
+      }, 240);
+    }
+    return;
+  }
+
+  try {
+    initializeAudio();
+    audioContext.resume().then(() => {
+      if (!soundEnabled) return;
+      startDesertAmbience();
+      masterGain.gain.setTargetAtTime(0.64, audioContext.currentTime, 0.12);
+      playToggleSound();
+    }).catch(() => {
+      setSoundEnabled(false);
+      gameMessage.textContent = "Sound could not be enabled in this browser.";
+    });
+  } catch {
+    setSoundEnabled(false);
+    gameMessage.textContent = "Sound could not be enabled in this browser.";
+  }
 }
 
 function startGame(level = selectedLevel) {
@@ -1380,9 +1712,13 @@ function drawRelic(relic, time, index) {
 function drawPlayer() {
   const stride = player.moving ? Math.sin(player.walkTime) * 4 : 0;
   const bounce = player.moving ? Math.abs(Math.sin(player.walkTime * 2)) * 1.2 : 0;
+  const bump = player.bump > 0 ? Math.sin((player.bump / 0.18) * Math.PI) * 2.5 : 0;
 
   context.save();
-  context.translate(player.x, player.y - bounce);
+  context.translate(
+    player.x - player.bumpX * bump,
+    player.y - bounce - player.bumpY * bump,
+  );
   if (player.direction === "left") context.scale(-1, 1);
 
   context.fillStyle = "rgba(86, 54, 34, 0.23)";
@@ -1489,6 +1825,10 @@ function drawPlayer() {
 }
 
 function update(delta) {
+  updateCollectionEffects(delta);
+  updateWorldEffects(delta);
+  player.bump = Math.max(0, player.bump - delta);
+  collisionFeedbackCooldown = Math.max(0, collisionFeedbackCooldown - delta);
   if (gameState !== "playing") return;
   if (selectedLevel.timeLimit !== null) {
     timeRemaining = Math.max(0, timeRemaining - delta);
@@ -1538,12 +1878,38 @@ function update(delta) {
       Math.min(movementBounds.bottom, player.y + (dy / length) * speed * delta),
     );
 
-    if (!isBlockedAt(nextX, player.y + 8)) player.x = nextX;
-    if (!isBlockedAt(player.x, nextY + 8)) player.y = nextY;
+    let blockedX = false;
+    let blockedY = false;
+    if (nextX !== player.x) {
+      if (!isBlockedAt(nextX, player.y + 8)) player.x = nextX;
+      else blockedX = true;
+    }
+    if (nextY !== player.y) {
+      if (!isBlockedAt(player.x, nextY + 8)) player.y = nextY;
+      else blockedY = true;
+    }
+    reportCollision(blockedX, blockedY, dx, dy);
     player.moving = player.x !== previousX || player.y !== previousY;
-    if (player.moving) player.walkTime += delta * 11;
+    if (player.moving) {
+      player.walkTime += delta * 11;
+      footstepSoundElapsed += delta;
+      footstepDustElapsed += delta;
+      if (footstepSoundElapsed >= 0.36) {
+        playFootstepSound();
+        footstepSoundElapsed = 0;
+      }
+      if (footstepDustElapsed >= 0.12) {
+        spawnFootstepDust();
+        footstepDustElapsed = 0;
+      }
+    } else {
+      footstepSoundElapsed = 0;
+      footstepDustElapsed = 0;
+    }
   } else {
     player.moving = false;
+    footstepSoundElapsed = 0;
+    footstepDustElapsed = 0;
   }
 
   activeRelics().forEach((relic, index) => {
@@ -1561,7 +1927,6 @@ function update(delta) {
       collectRelic(relic, index);
     }
   });
-  updateCollectionEffects(delta);
 }
 
 function render(time) {
@@ -1578,6 +1943,7 @@ function render(time) {
   activeRelics().forEach((relic, index) => drawRelic(relic, time, index));
   drawPlayer();
   drawCollectionEffects();
+  drawWorldEffects();
   window.requestAnimationFrame(render);
 }
 

@@ -213,8 +213,8 @@ h1 em {
 .relic-counter {
   top: 17px;
   right: 20px;
-  gap: 8px;
-  padding: 9px 11px;
+  gap: 9px;
+  padding: 8px 10px;
   border: 1px solid rgba(82, 57, 37, 0.17);
   border-radius: 2px;
   background: rgba(249, 239, 218, 0.62);
@@ -223,11 +223,45 @@ h1 em {
 
 .relic-icon {
   color: #a45b3e;
+  font-size: 15px;
+}
+
+.relic-counter > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+}
+
+.relic-counter small {
+  color: #86745e;
+  font: 7px var(--mono);
+  letter-spacing: 0.08em;
 }
 
 .relic-counter b {
-  margin-left: 5px;
+  color: #4f3d2c;
   font-weight: 500;
+}
+
+.relic-pips {
+  display: flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.relic-pips i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid rgba(164, 91, 62, 0.46);
+  border-radius: 50%;
+  background: rgba(255, 250, 239, 0.7);
+  transition: background-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
+}
+
+.relic-pips i.is-collected {
+  transform: scale(1.15);
+  border-color: #aa663e;
+  background: #d7a85f;
+  box-shadow: 0 0 7px rgba(220, 173, 90, 0.65);
 }
 
 .scene-coordinates {
@@ -400,8 +434,19 @@ kbd {
   .relic-counter {
     top: 10px;
     right: 10px;
-    padding: 7px 8px;
+    gap: 6px;
+    padding: 6px 7px;
     font-size: 8px;
+  }
+
+  .relic-pips {
+    gap: 2px;
+    margin-left: 0;
+  }
+
+  .relic-pips i {
+    width: 5px;
+    height: 5px;
   }
 
   .scene-coordinates {

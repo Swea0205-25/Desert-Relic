@@ -1,6 +1,7 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const relicStatus = document.querySelector("#relic-count b");
+const relicPips = [...document.querySelectorAll("[data-relic-pip]")];
 const gameMessage = document.querySelector("#game-message");
 const sandWarning = document.querySelector("#sand-warning");
 const mainMenu = document.querySelector("#main-menu");
@@ -60,6 +61,8 @@ const relics = [
   { x: 535, y: 405, collected: false },
   { x: 780, y: 366, collected: false },
 ];
+const relicNames = ["Sun Seal", "Dune Scarab", "Ancient Sigil"];
+const collectionEffects = { rings: [], sparks: [], labels: [] };
 const terrainTypes = {
   sand: "sand",
   path: "path",
@@ -333,8 +336,125 @@ function loadLevel(level) {
   sceneIndex.textContent = level.index;
   sceneTitle.textContent = level.title;
   selectedLevelLabel.textContent = level.label;
-  relicStatus.textContent = `0 / ${relics.length}`;
+  updateObjectiveTracker();
+  collectionEffects.rings.length = 0;
+  collectionEffects.sparks.length = 0;
+  collectionEffects.labels.length = 0;
   gameMessage.textContent = "Follow the ancient path to discover three lost relics.";
+}
+
+function updateObjectiveTracker() {
+  const found = relics.filter((relic) => relic.collected).length;
+  relicStatus.textContent = `${found} / ${relics.length}`;
+  relicPips.forEach((pip, index) => {
+    pip.classList.toggle("is-collected", Boolean(relics[index] && relics[index].collected));
+  });
+}
+
+function collectRelic(relic, index) {
+  relic.collected = true;
+  const name = relicNames[index];
+  const found = relics.filter((item) => item.collected).length;
+  updateObjectiveTracker();
+  spawnCollectionEffect(relic, name);
+  playChime();
+  gameMessage.textContent =
+    found === relics.length
+      ? "All relics recovered. The old route is yours again."
+      : `${name} recovered (${found} / ${relics.length}). Keep following the old road.`;
+}
+
+function spawnCollectionEffect(relic, name) {
+  const colors = ["#fff0bd", "#f7d27b", "#d7904f", "#93a78b"];
+  collectionEffects.rings.push({ x: relic.x, y: relic.y, age: 0, duration: 0.62 });
+  collectionEffects.labels.push({
+    x: relic.x,
+    y: relic.y - 20,
+    text: `${name.toUpperCase()} FOUND`,
+    age: 0,
+    duration: 1.15,
+  });
+
+  for (let index = 0; index < 24; index += 1) {
+    const angle = (Math.PI * 2 * index) / 24;
+    const speed = 42 + (index % 4) * 13;
+    collectionEffects.sparks.push({
+      x: relic.x,
+      y: relic.y - 3,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 14,
+      size: 1.5 + (index % 3) * 0.7,
+      color: colors[index % colors.length],
+      age: 0,
+      duration: 0.7 + (index % 3) * 0.08,
+    });
+  }
+}
+
+function updateCollectionEffects(delta) {
+  for (const ring of collectionEffects.rings) ring.age += delta;
+  collectionEffects.rings = collectionEffects.rings.filter(
+    (ring) => ring.age < ring.duration,
+  );
+
+  for (const spark of collectionEffects.sparks) {
+    spark.age += delta;
+    spark.x += spark.vx * delta;
+    spark.y += spark.vy * delta;
+    spark.vy += 52 * delta;
+    spark.vx *= 1 - Math.min(delta * 1.8, 0.08);
+  }
+  collectionEffects.sparks = collectionEffects.sparks.filter(
+    (spark) => spark.age < spark.duration,
+  );
+
+  for (const label of collectionEffects.labels) label.age += delta;
+  collectionEffects.labels = collectionEffects.labels.filter(
+    (label) => label.age < label.duration,
+  );
+}
+
+function drawCollectionEffects() {
+  context.save();
+  for (const ring of collectionEffects.rings) {
+    const progress = ring.age / ring.duration;
+    context.globalAlpha = 1 - progress;
+    context.strokeStyle = "#fff0bc";
+    context.lineWidth = 2.5 * (1 - progress * 0.55);
+    context.beginPath();
+    context.arc(ring.x, ring.y, 7 + progress * 35, 0, Math.PI * 2);
+    context.stroke();
+  }
+
+  for (const spark of collectionEffects.sparks) {
+    const progress = spark.age / spark.duration;
+    context.save();
+    context.globalAlpha = 1 - progress;
+    context.translate(spark.x, spark.y);
+    context.rotate(progress * Math.PI);
+    context.fillStyle = spark.color;
+    context.beginPath();
+    context.moveTo(0, -spark.size * 1.8);
+    context.lineTo(spark.size * 0.55, 0);
+    context.lineTo(0, spark.size * 1.8);
+    context.lineTo(-spark.size * 0.55, 0);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  for (const label of collectionEffects.labels) {
+    const progress = label.age / label.duration;
+    context.globalAlpha = Math.min(1, (1 - progress) * 2.2);
+    context.fillStyle = "#fff4d5";
+    context.font = "500 9px 'DM Mono', monospace";
+    context.textAlign = "center";
+    context.shadowColor = "rgba(91, 56, 32, 0.65)";
+    context.shadowBlur = 4;
+    context.fillText(label.text, label.x, label.y - progress * 19);
+    context.shadowBlur = 0;
+  }
+  context.restore();
 }
 
 function playChime() {
@@ -792,37 +912,97 @@ function drawRockField() {
 function drawRelic(relic, time, index) {
   if (relic.collected) return;
 
-  const pulse = 1 + Math.sin(time / 330 + index) * 0.09;
+  const pulse = 1 + Math.sin(time / 300 + index * 1.8) * 0.08;
+  const bob = Math.sin(time / 460 + index * 1.4) * 2;
   context.save();
   context.translate(relic.x, relic.y);
+
+  context.fillStyle = "rgba(87, 52, 33, 0.24)";
+  context.beginPath();
+  context.ellipse(0, 14, 14, 4, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.translate(0, bob);
   context.scale(pulse, pulse);
 
-  context.fillStyle = "rgba(255, 226, 150, 0.24)";
+  const glow = context.createRadialGradient(0, -1, 2, 0, -1, 30);
+  glow.addColorStop(0, "rgba(255, 236, 173, 0.76)");
+  glow.addColorStop(0.35, "rgba(255, 208, 112, 0.28)");
+  glow.addColorStop(1, "rgba(255, 195, 86, 0)");
+  context.fillStyle = glow;
   context.beginPath();
-  context.arc(0, 0, 22 + Math.sin(time / 250) * 2, 0, Math.PI * 2);
+  context.arc(0, -1, 30, 0, Math.PI * 2);
   context.fill();
 
-  context.fillStyle = "#72503a";
-  context.beginPath();
-  context.ellipse(0, 11, 14, 5, 0, 0, Math.PI * 2);
-  context.fill();
+  context.save();
+  context.rotate(time / 2600 + index);
+  context.strokeStyle = "rgba(255, 232, 161, 0.68)";
+  context.lineWidth = 1;
+  for (let ray = 0; ray < 8; ray += 1) {
+    context.rotate(Math.PI / 4);
+    context.beginPath();
+    context.moveTo(0, -18);
+    context.lineTo(0, -22 - (ray % 2) * 2);
+    context.stroke();
+  }
+  context.restore();
 
-  context.fillStyle = "#f4d68f";
-  context.strokeStyle = "#a36a38";
+  context.fillStyle = "#795038";
+  context.strokeStyle = "#f4d28a";
   context.lineWidth = 2;
   context.beginPath();
-  context.moveTo(0, -15);
-  context.lineTo(11, -4);
-  context.lineTo(0, 7);
-  context.lineTo(-11, -4);
-  context.closePath();
+  context.arc(0, -1, 15, 0, Math.PI * 2);
   context.fill();
   context.stroke();
 
-  context.fillStyle = "#ba8148";
+  context.fillStyle = "#c78642";
   context.beginPath();
-  context.arc(0, -4, 3, 0, Math.PI * 2);
+  context.ellipse(-5, 0, 6, 8, -0.22, 0, Math.PI * 2);
+  context.ellipse(5, 0, 6, 8, 0.22, 0, Math.PI * 2);
   context.fill();
+  context.strokeStyle = "#f3d48e";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.fillStyle = "#a75e35";
+  context.strokeStyle = "#f5d992";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.ellipse(0, 1, 4.2, 9.5, 0, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#e6b964";
+  context.beginPath();
+  context.arc(0, -8, 3.5, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#f3d48e";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(-2, -10);
+  context.quadraticCurveTo(-5, -14, -7, -13);
+  context.moveTo(2, -10);
+  context.quadraticCurveTo(5, -14, 7, -13);
+  context.stroke();
+
+  context.strokeStyle = "rgba(255, 235, 174, 0.9)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(-2, -3);
+  context.lineTo(2, -3);
+  context.moveTo(-2.5, 1);
+  context.lineTo(2.5, 1);
+  context.moveTo(-2, 5);
+  context.lineTo(2, 5);
+  context.stroke();
+
+  context.fillStyle = "#8bb5a1";
+  context.strokeStyle = "#e2d29a";
+  context.beginPath();
+  context.arc(0, -1, 2.2, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+
   context.restore();
 }
 
@@ -979,18 +1159,12 @@ function update(delta) {
     player.moving = false;
   }
 
-  for (const relic of relics) {
+  relics.forEach((relic, index) => {
     if (!relic.collected && Math.hypot(player.x - relic.x, player.y - relic.y) < 27) {
-      relic.collected = true;
-      const collectedCount = relics.filter((item) => item.collected).length;
-      relicStatus.textContent = `${collectedCount} / ${relics.length}`;
-      playChime();
-      gameMessage.textContent =
-        collectedCount === relics.length
-          ? "All relics recovered. The old route is yours again."
-          : `${collectedCount} of ${relics.length} relics found. Keep following the old road.`;
+      collectRelic(relic, index);
     }
-  }
+  });
+  updateCollectionEffects(delta);
 }
 
 function render(time) {
@@ -1005,6 +1179,7 @@ function render(time) {
   drawRockField();
   relics.forEach((relic, index) => drawRelic(relic, time, index));
   drawPlayer();
+  drawCollectionEffects();
   window.requestAnimationFrame(render);
 }
 

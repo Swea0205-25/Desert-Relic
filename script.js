@@ -2,9 +2,45 @@ const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const relicStatus = document.querySelector("#relic-count b");
 const gameMessage = document.querySelector("#game-message");
+const mainMenu = document.querySelector("#main-menu");
+const levelDialog = document.querySelector("#level-dialog");
+const instructionsDialog = document.querySelector("#instructions-dialog");
+const sceneIndex = document.querySelector("#scene-index");
+const sceneTitle = document.querySelector("#scene-title");
+const selectedLevelLabel = document.querySelector("#selected-level-label");
+const expeditionStatus = document.querySelector("#expedition-status");
+const soundButtons = [...document.querySelectorAll("[data-sound-toggle]")];
 
 const scene = { width: 960, height: 490 };
 const player = { x: 155, y: 380, speed: 190 };
+const levels = [
+  {
+    id: "sanctuary",
+    index: "01",
+    title: "THE SUNKEN SANCTUARY",
+    label: "The Sunken Sanctuary",
+    start: { x: 155, y: 380 },
+    relics: [[265, 418], [535, 405], [780, 366]],
+  },
+  {
+    id: "broken-arch",
+    index: "02",
+    title: "THE BROKEN ARCH",
+    label: "The Broken Arch",
+    start: { x: 535, y: 380 },
+    relics: [[450, 406], [265, 418], [780, 366]],
+  },
+  {
+    id: "obelisk-road",
+    index: "03",
+    title: "THE OBELISK ROAD",
+    label: "The Obelisk Road",
+    start: { x: 155, y: 380 },
+    relics: [[205, 411], [535, 405], [780, 366]],
+  },
+];
+let selectedLevel = levels[0];
+let gameStarted = false;
 const relics = [
   { x: 265, y: 418, collected: false },
   { x: 535, y: 405, collected: false },
@@ -12,6 +48,9 @@ const relics = [
 ];
 const keys = new Set();
 let previousTime = 0;
+const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+let audioContext = null;
+let soundEnabled = false;
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -26,6 +65,77 @@ function resizeCanvas() {
     0,
     0,
   );
+}
+
+function loadLevel(level) {
+  selectedLevel = level;
+  player.x = level.start.x;
+  player.y = level.start.y;
+  relics.forEach((relic, index) => {
+    relic.x = level.relics[index][0];
+    relic.y = level.relics[index][1];
+    relic.collected = false;
+  });
+  sceneIndex.textContent = level.index;
+  sceneTitle.textContent = level.title;
+  selectedLevelLabel.textContent = level.label;
+  relicStatus.textContent = `0 / ${relics.length}`;
+  gameMessage.textContent = "Follow the ancient path to discover three lost relics.";
+}
+
+function playChime() {
+  if (!soundEnabled || !AudioContextConstructor) return;
+  if (!audioContext) audioContext = new AudioContextConstructor();
+
+  const playTone = () => {
+    if (!soundEnabled) return;
+    const now = audioContext.currentTime;
+    const oscillator = audioContext.createOscillator();
+    const volume = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(560, now);
+    oscillator.frequency.exponentialRampToValueAtTime(820, now + 0.14);
+    volume.gain.setValueAtTime(0.0001, now);
+    volume.gain.exponentialRampToValueAtTime(0.13, now + 0.025);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    oscillator.connect(volume);
+    volume.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.35);
+  };
+
+  if (audioContext.state === "suspended") {
+    audioContext.resume().then(playTone).catch(() => {
+      setSoundEnabled(false);
+      gameMessage.textContent = "Sound could not be enabled in this browser.";
+    });
+  } else {
+    playTone();
+  }
+}
+
+function setSoundEnabled(enabled) {
+  if (!AudioContextConstructor) return;
+  soundEnabled = enabled;
+  soundButtons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(soundEnabled));
+    button.querySelector(".sound-state").textContent = button.classList.contains("header-sound")
+      ? soundEnabled ? "ON" : "OFF"
+      : soundEnabled ? "On" : "Off";
+    if (button.classList.contains("header-sound")) {
+      button.setAttribute("aria-label", soundEnabled ? "Turn sound off" : "Turn sound on");
+    }
+  });
+  if (soundEnabled) playChime();
+}
+
+function startGame() {
+  loadLevel(selectedLevel);
+  gameStarted = true;
+  expeditionStatus.textContent = "EXPEDITION IN PROGRESS";
+  keys.clear();
+  mainMenu.close();
+  canvas.focus();
 }
 
 function drawBackground() {
@@ -417,6 +527,7 @@ function update(delta) {
       relic.collected = true;
       const collectedCount = relics.filter((item) => item.collected).length;
       relicStatus.textContent = `${collectedCount} / ${relics.length}`;
+      playChime();
       gameMessage.textContent =
         collectedCount === relics.length
           ? "All relics recovered. The old route is yours again."
@@ -441,7 +552,10 @@ function render(time) {
 
 function keyDown(event) {
   const key = event.key.toLowerCase();
-  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"].includes(key)) {
+  if (
+    gameStarted &&
+    ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"].includes(key)
+  ) {
     event.preventDefault();
     keys.add(key);
   }
@@ -455,5 +569,43 @@ window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", keyDown);
 window.addEventListener("keyup", keyUp);
 window.addEventListener("blur", () => keys.clear());
+
+document.querySelector("#play-button").addEventListener("click", startGame);
+document.querySelector("#level-select-button").addEventListener("click", () => {
+  levelDialog.showModal();
+});
+document.querySelector("#how-to-play-button").addEventListener("click", () => {
+  instructionsDialog.showModal();
+});
+document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+  button.addEventListener("click", () => button.closest("dialog").close());
+});
+document.querySelectorAll("[data-level-id]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const level = levels.find((item) => item.id === button.dataset.levelId);
+    if (!level) return;
+    loadLevel(level);
+    levelDialog.close();
+    startGame();
+  });
+});
+soundButtons.forEach((button) => {
+  button.addEventListener("click", () => setSoundEnabled(!soundEnabled));
+});
+[levelDialog, instructionsDialog].forEach((dialog) => {
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+});
+mainMenu.addEventListener("cancel", (event) => event.preventDefault());
+if (!AudioContextConstructor) {
+  soundButtons.forEach((button) => {
+    button.disabled = true;
+    button.querySelector(".sound-state").textContent = "Unavailable";
+  });
+}
+
 resizeCanvas();
+mainMenu.showModal();
+document.querySelector("#play-button").focus();
 window.requestAnimationFrame(render);

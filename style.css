@@ -380,3 +380,436 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+.topbar-status {
+  gap: 10px;
+}
+
+.header-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(255, 250, 242, 0.6);
+  color: #806b56;
+  cursor: pointer;
+  font: 9px var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.header-sound > span:first-child {
+  color: var(--rust);
+  font-size: 13px;
+}
+
+.header-sound:hover,
+.header-sound[aria-pressed="true"] {
+  border-color: #c8986b;
+  background: #fff7eb;
+}
+
+dialog {
+  color: var(--ink);
+}
+
+.main-menu {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  background: rgba(49, 37, 27, 0.38);
+  backdrop-filter: blur(3px);
+  overflow: auto;
+}
+
+.main-menu[open] {
+  display: grid;
+  place-items: center;
+}
+
+.main-menu::backdrop {
+  background: transparent;
+}
+
+.menu-card,
+.dialog-card {
+  position: relative;
+  width: min(410px, 100%);
+  padding: 30px 34px 25px;
+  border: 1px solid rgba(112, 78, 48, 0.25);
+  border-radius: 4px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.78), transparent 56%),
+    #f7efe2;
+  box-shadow: 0 24px 80px rgba(27, 21, 16, 0.27), inset 0 0 0 5px rgba(255, 255, 255, 0.23);
+  text-align: center;
+}
+
+.menu-card::before,
+.dialog-card::before {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(154, 119, 82, 0.14);
+  content: "";
+  pointer-events: none;
+}
+
+.menu-emblem {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin: 0 auto 13px;
+  place-items: center;
+  border: 1px solid #d5bd9e;
+  border-radius: 50%;
+  color: var(--rust);
+  font-size: 21px;
+}
+
+.menu-eyebrow {
+  margin: 0;
+  color: #8d7b65;
+  font: 9px var(--mono);
+  letter-spacing: 0.17em;
+}
+
+.menu-eyebrow span {
+  color: var(--rust);
+}
+
+.menu-card h2,
+.dialog-card h2 {
+  margin: 8px 0 0;
+  color: #392b20;
+  font: 600 38px/1.1 "Playfair Display", Georgia, serif;
+  letter-spacing: -0.055em;
+}
+
+.menu-card h2 em,
+.dialog-card h2 em {
+  color: var(--rust);
+  font-weight: 600;
+}
+
+.menu-description {
+  margin: 10px 0 17px;
+  color: #796a58;
+  font: 13px/1.5 "Playfair Display", Georgia, serif;
+}
+
+.selected-route {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  color: #a19480;
+  font: 8px var(--mono);
+  letter-spacing: 0.12em;
+}
+
+.selected-route b {
+  color: #6d5945;
+  font: 11px "DM Sans", sans-serif;
+  letter-spacing: 0;
+}
+
+.menu-actions {
+  display: grid;
+  gap: 7px;
+}
+
+.menu-button {
+  display: flex;
+  width: 100%;
+  min-height: 41px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border: 1px solid #d8c8b2;
+  border-radius: 2px;
+  background: rgba(255, 251, 243, 0.74);
+  color: #554533;
+  cursor: pointer;
+  font: 500 11px "DM Sans", sans-serif;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.menu-button:hover,
+.level-option:hover {
+  transform: translateY(-1px);
+  border-color: #bd8f65;
+  background: #fffaf1;
+}
+
+.menu-button:focus-visible,
+.level-option:focus-visible,
+.dialog-close:focus-visible,
+.header-sound:focus-visible {
+  outline: 2px solid #a8583e;
+  outline-offset: 3px;
+}
+
+.menu-button-primary {
+  min-height: 46px;
+  border-color: #98543a;
+  background: #a9573b;
+  color: #fff7e9;
+  font-weight: 600;
+}
+
+.menu-button-primary:hover {
+  border-color: #85462f;
+  background: #914b34;
+}
+
+.menu-button-primary > span:last-child {
+  font-size: 17px;
+}
+
+.button-arrow {
+  color: #a28e75;
+}
+
+.menu-sound-button .sound-state {
+  display: inline-flex;
+  min-width: 39px;
+  justify-content: center;
+  padding: 4px 7px;
+  border: 1px solid #ddcfbb;
+  border-radius: 2px;
+  color: #897a67;
+  font: 9px var(--mono);
+  text-transform: uppercase;
+}
+
+.menu-sound-button[aria-pressed="true"] .sound-state {
+  border-color: #b7ad88;
+  background: #e8e8d2;
+  color: #61704b;
+}
+
+.menu-footnote {
+  margin: 18px 0 0;
+  color: #a39683;
+  font: 8px var(--mono);
+  letter-spacing: 0.1em;
+}
+
+.menu-footnote span {
+  padding: 0 3px;
+  color: #b87856;
+}
+
+.game-dialog {
+  width: min(480px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100vh - 28px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: auto;
+}
+
+.game-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+
+.game-dialog::backdrop {
+  background: rgba(39, 29, 21, 0.61);
+  backdrop-filter: blur(3px);
+}
+
+.dialog-card {
+  width: 100%;
+  padding: 31px 30px 28px;
+  text-align: left;
+}
+
+.dialog-card h2 {
+  margin-top: 9px;
+  font-size: 33px;
+}
+
+.dialog-description {
+  margin: 9px 0 20px;
+  color: #847663;
+  font: 12px/1.55 "DM Sans", sans-serif;
+}
+
+.dialog-close {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 17px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #ddcfbb;
+  border-radius: 50%;
+  background: #fffaf2;
+  color: #806c57;
+  cursor: pointer;
+  font: 20px/1 "DM Sans", sans-serif;
+}
+
+.level-list {
+  display: grid;
+  gap: 8px;
+}
+
+.level-option {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) 18px;
+  min-height: 66px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #dfd1bd;
+  border-radius: 2px;
+  background: rgba(255, 251, 243, 0.76);
+  color: #554533;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.level-number {
+  color: #a45b3e;
+  font: 10px var(--mono);
+}
+
+.level-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.level-copy b {
+  color: #554533;
+  font: 600 11px "DM Sans", sans-serif;
+}
+
+.level-copy small,
+.instruction-list small {
+  color: #91816d;
+  font: 10px/1.4 "DM Sans", sans-serif;
+}
+
+.level-arrow {
+  color: #a45b3e;
+  font-size: 16px;
+}
+
+.instructions-card {
+  width: min(430px, 100%);
+}
+
+.instruction-list {
+  display: grid;
+  gap: 15px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.instruction-list li {
+  display: grid;
+  grid-template-columns: 29px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.instruction-list li > span {
+  color: #a45b3e;
+  font: 9px var(--mono);
+}
+
+.instruction-list li > div {
+  display: grid;
+  gap: 3px;
+}
+
+.instruction-list b {
+  color: #5a4836;
+  font: 600 11px "DM Sans", sans-serif;
+}
+
+.dialog-done {
+  margin-top: 23px;
+}
+
+@media (max-width: 430px) {
+  .topbar-status {
+    gap: 7px;
+  }
+
+  .header-sound {
+    gap: 3px;
+    margin-left: 2px;
+    padding: 4px 5px;
+  }
+
+  .header-sound .sound-state {
+    font-size: 7px;
+  }
+
+  .main-menu {
+    padding: 14px;
+  }
+
+  .menu-card {
+    padding: 22px 22px 18px;
+  }
+
+  .menu-emblem {
+    width: 34px;
+    height: 34px;
+    margin-bottom: 9px;
+    font-size: 18px;
+  }
+
+  .menu-card h2 {
+    font-size: 32px;
+  }
+
+  .menu-description {
+    margin: 7px 0 12px;
+    font-size: 12px;
+  }
+
+  .selected-route {
+    margin-bottom: 9px;
+  }
+
+  .menu-button {
+    min-height: 38px;
+  }
+
+  .menu-button-primary {
+    min-height: 42px;
+  }
+
+  .menu-footnote {
+    margin-top: 12px;
+    font-size: 7px;
+  }
+
+  .dialog-card {
+    padding: 28px 20px 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-button,
+  .level-option {
+    transition: none;
+  }
+}

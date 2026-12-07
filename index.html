@@ -19,6 +19,35 @@
   </head>
   <body>
     <main class="game-shell">
+      <dialog class="main-menu" id="main-menu" aria-labelledby="menu-title">
+        <div class="menu-card">
+          <div class="menu-emblem" aria-hidden="true">✳</div>
+          <p class="menu-eyebrow">A FIELD EXPEDITION <span>·</span> 07</p>
+          <h2 id="menu-title">Desert <em>Relic</em></h2>
+          <p class="menu-description">
+            Follow the old roads. Find what the sands have kept.
+          </p>
+          <p class="selected-route">
+            SELECTED ROUTE <b id="selected-level-label">The Sunken Sanctuary</b>
+          </p>
+          <div class="menu-actions">
+            <button class="menu-button menu-button-primary" id="play-button" type="button">
+              <span>Play</span><span aria-hidden="true">→</span>
+            </button>
+            <button class="menu-button" id="level-select-button" type="button">
+              <span>Level Selection</span><span class="button-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="menu-button" id="how-to-play-button" type="button">
+              <span>How to Play</span><span class="button-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="menu-button menu-sound-button" data-sound-toggle type="button" aria-pressed="false">
+              <span>Sound</span><span class="sound-state">Off</span>
+            </button>
+          </div>
+          <p class="menu-footnote">WASD OR ARROW KEYS <span>·</span> THREE RELICS TO FIND</p>
+        </div>
+      </dialog>
+
       <header class="topbar">
         <a class="wordmark" href="/" aria-label="Desert Relic home">
           <span class="wordmark-mark" aria-hidden="true">✳</span>
@@ -26,7 +55,10 @@
         </a>
         <div class="topbar-status">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>EXPEDITION IN PROGRESS</span>
+          <span id="expedition-status">AWAITING DEPARTURE</span>
+          <button class="header-sound" data-sound-toggle type="button" aria-label="Turn sound on" aria-pressed="false" title="Toggle sound">
+            <span aria-hidden="true">♫</span><span class="sound-state">OFF</span>
+          </button>
         </div>
       </header>
 
@@ -51,8 +83,8 @@
             Your browser does not support HTML Canvas.
           </canvas>
           <div class="scene-label">
-            <span class="scene-label-index">01</span>
-            <span>THE SUNKEN SANCTUARY</span>
+            <span class="scene-label-index" id="scene-index">01</span>
+            <span id="scene-title">THE SUNKEN SANCTUARY</span>
           </div>
           <div class="relic-counter" aria-live="polite">
             <span class="relic-icon" aria-hidden="true">◆</span>
@@ -82,6 +114,49 @@
       </section>
       <p class="page-footnote">A SMALL ADVENTURE THROUGH A VERY BIG DESERT.</p>
     </main>
+
+    <dialog class="game-dialog" id="level-dialog" aria-labelledby="level-title">
+      <div class="dialog-card">
+        <button class="dialog-close" data-close-dialog type="button" aria-label="Close level selection">×</button>
+        <p class="menu-eyebrow">CHOOSE YOUR ROUTE</p>
+        <h2 id="level-title">Level <em>Selection</em></h2>
+        <p class="dialog-description">Choose a trail to begin your expedition.</p>
+        <div class="level-list">
+          <button class="level-option" data-level-id="sanctuary" type="button">
+            <span class="level-number">01</span>
+            <span class="level-copy"><b>The Sunken Sanctuary</b><small>Three relics beneath the old temple</small></span>
+            <span class="level-arrow" aria-hidden="true">→</span>
+          </button>
+          <button class="level-option" data-level-id="broken-arch" type="button">
+            <span class="level-number">02</span>
+            <span class="level-copy"><b>The Broken Arch</b><small>Trace the route through the fallen gate</small></span>
+            <span class="level-arrow" aria-hidden="true">→</span>
+          </button>
+          <button class="level-option" data-level-id="obelisk-road" type="button">
+            <span class="level-number">03</span>
+            <span class="level-copy"><b>The Obelisk Road</b><small>Search the dunes for a hidden cache</small></span>
+            <span class="level-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="game-dialog" id="instructions-dialog" aria-labelledby="instructions-title">
+      <div class="dialog-card instructions-card">
+        <button class="dialog-close" data-close-dialog type="button" aria-label="Close how to play">×</button>
+        <p class="menu-eyebrow">FIELD GUIDE <span>·</span> QUICK START</p>
+        <h2 id="instructions-title">How to <em>Play</em></h2>
+        <p class="dialog-description">Three lost relics are scattered along the desert trail.</p>
+        <ol class="instruction-list">
+          <li><span>01</span><div><b>Explore</b><small>Move with WASD or the arrow keys.</small></div></li>
+          <li><span>02</span><div><b>Follow the trail</b><small>Look for the glowing relic markers near the ruins.</small></div></li>
+          <li><span>03</span><div><b>Collect them all</b><small>Walk close to each relic to add it to your expedition.</small></div></li>
+        </ol>
+        <button class="menu-button menu-button-primary dialog-done" data-close-dialog type="button">
+          <span>Got it</span><span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </dialog>
     <script type="module" src="./script.js"></script>
   </body>
 </html>

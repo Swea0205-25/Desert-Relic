@@ -189,6 +189,7 @@ const templeActiveSandTiles = [...regularShiftingSandTiles, ...templeSandTiles];
 const finalActiveSandTiles = [...regularShiftingSandTiles, ...finalSandTiles];
 const movingBlockers = [
   {
+    axis: "vertical",
     x: 390,
     y: 400,
     width: 24,
@@ -200,6 +201,7 @@ const movingBlockers = [
     period: 3.8,
   },
   {
+    axis: "horizontal",
     x: 605,
     y: 396,
     width: 26,
@@ -211,6 +213,7 @@ const movingBlockers = [
     period: 4.8,
   },
   {
+    axis: "vertical",
     x: 742.5,
     y: 369,
     width: 20,
@@ -220,10 +223,14 @@ const movingBlockers = [
     minY: 348,
     maxY: 390,
     period: 3.4,
+    activeCycle: 5.6,
+    activeDuration: 3.8,
+    activePhaseOffset: 0.7,
   },
 ];
 const templeMovingBlockers = [
   {
+    axis: "horizontal",
     x: 560,
     y: 400,
     width: 18,
@@ -235,6 +242,7 @@ const templeMovingBlockers = [
     period: 3.9,
   },
   {
+    axis: "horizontal",
     x: 624,
     y: 368,
     width: 34,
@@ -244,8 +252,12 @@ const templeMovingBlockers = [
     minY: 368,
     maxY: 368,
     period: 4.4,
+    activeCycle: 5.8,
+    activeDuration: 3.7,
+    activePhaseOffset: 1.1,
   },
   {
+    axis: "vertical",
     x: 612,
     y: 336,
     width: 12,
@@ -259,6 +271,7 @@ const templeMovingBlockers = [
 ];
 const finalMovingBlockers = [
   {
+    axis: "vertical",
     x: 760,
     y: 390,
     width: 20,
@@ -270,6 +283,7 @@ const finalMovingBlockers = [
     period: 3.1,
   },
   {
+    axis: "horizontal",
     x: 622,
     y: 400,
     width: 26,
@@ -279,8 +293,12 @@ const finalMovingBlockers = [
     minY: 400,
     maxY: 400,
     period: 4.2,
+    activeCycle: 5.6,
+    activeDuration: 3.7,
+    activePhaseOffset: 0.9,
   },
   {
+    axis: "vertical",
     x: 448,
     y: 390,
     width: 18,
@@ -292,6 +310,7 @@ const finalMovingBlockers = [
     period: 3.6,
   },
   {
+    axis: "horizontal",
     x: 292,
     y: 400,
     width: 22,
@@ -301,6 +320,9 @@ const finalMovingBlockers = [
     minY: 400,
     maxY: 400,
     period: 4.8,
+    activeCycle: 5.2,
+    activeDuration: 3.3,
+    activePhaseOffset: 2,
   },
 ];
 let movingBlockerElapsed = 0;
@@ -483,6 +505,50 @@ function circlesOverlap(firstX, firstY, firstRadius, secondX, secondY, secondRad
   return (firstX - secondX) ** 2 + (firstY - secondY) ** 2 < radius * radius;
 }
 
+function getBlockerBounds(blocker, x = blocker.x, y = blocker.y) {
+  return {
+    left: x - blocker.width / 2,
+    top: y - blocker.height / 2,
+    right: x + blocker.width / 2,
+    bottom: y + blocker.height / 2,
+  };
+}
+
+function isBlockerInActivePhase(blocker) {
+  if (!blocker.activeCycle || blocker.activeDuration === undefined) return true;
+  const phase =
+    (movingBlockerElapsed + (blocker.activePhaseOffset ?? 0)) % blocker.activeCycle;
+  return phase < blocker.activeDuration;
+}
+
+function isBlockerSolidForPlayer(blocker) {
+  if (!isBlockerInActivePhase(blocker)) return false;
+  const bounds = getBlockerBounds(blocker);
+  return !circleIntersectsRect(
+    player.x,
+    player.y + 8,
+    playerCollisionRadius,
+    bounds.left,
+    bounds.top,
+    bounds.right,
+    bounds.bottom,
+  );
+}
+
+function blockerSweepIntersectsPlayer(blocker, nextX, nextY) {
+  const current = getBlockerBounds(blocker);
+  const next = getBlockerBounds(blocker, nextX, nextY);
+  return circleIntersectsRect(
+    player.x,
+    player.y + 8,
+    playerCollisionRadius,
+    Math.min(current.left, next.left),
+    Math.min(current.top, next.top),
+    Math.max(current.right, next.right),
+    Math.max(current.bottom, next.bottom),
+  );
+}
+
 function isBlockedAt(x, y) {
   const minColumn = Math.floor((x - playerCollisionRadius) / tileMap.tileSize);
   const maxColumn = Math.floor((x + playerCollisionRadius) / tileMap.tileSize);
@@ -507,18 +573,44 @@ function isBlockedAt(x, y) {
       }
     }
   }
-  if (getActiveMovingBlockers().some((blocker) =>
-    circleIntersectsRect(
-      x,
-      y,
-      playerCollisionRadius,
-      blocker.x - blocker.width / 2,
-      blocker.y - blocker.height / 2,
-      blocker.x + blocker.width / 2,
-      blocker.y + blocker.height / 2,
-    ),
-  )) {
+  if (getActiveMovingBlockers().some((blocker) => {
+    const bounds = getBlockerBounds(blocker);
+    return (
+      isBlockerSolidForPlayer(blocker) &&
+      circleIntersectsRect(
+        x,
+        y,
+        playerCollisionRadius,
+        bounds.left,
+        bounds.top,
+        bounds.right,
+        bounds.bottom,
+      )
+    );
+  })) {
     return true;
+  }
+  return false;
+}
+
+function isPlayerPathBlocked(nextX, nextY) {
+  const deltaX = nextX - player.x;
+  const deltaY = nextY - player.y;
+  const steps = Math.max(
+    1,
+    Math.ceil(Math.hypot(deltaX, deltaY) / (playerCollisionRadius / 2)),
+  );
+
+  for (let step = 1; step <= steps; step += 1) {
+    const progress = step / steps;
+    if (
+      isBlockedAt(
+        player.x + deltaX * progress,
+        player.y + deltaY * progress + 8,
+      )
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -552,18 +644,15 @@ function updateMovingBlockers(delta) {
   for (const blocker of activeBlockers) {
     const progress =
       (Math.sin((movingBlockerElapsed / blocker.period) * Math.PI * 2) + 1) / 2;
-    const nextX = blocker.minX + (blocker.maxX - blocker.minX) * progress;
-    const nextY = blocker.minY + (blocker.maxY - blocker.minY) * progress;
+    const nextX = blocker.axis === "horizontal"
+      ? blocker.minX + (blocker.maxX - blocker.minX) * progress
+      : blocker.minX;
+    const nextY = blocker.axis === "vertical"
+      ? blocker.minY + (blocker.maxY - blocker.minY) * progress
+      : blocker.minY;
     if (
-      !circleIntersectsRect(
-        player.x,
-        player.y + 8,
-        playerCollisionRadius,
-        nextX - blocker.width / 2,
-        nextY - blocker.height / 2,
-        nextX + blocker.width / 2,
-        nextY + blocker.height / 2,
-      )
+      !isBlockerInActivePhase(blocker) ||
+      !blockerSweepIntersectsPlayer(blocker, nextX, nextY)
     ) {
       blocker.x = nextX;
       blocker.y = nextY;
@@ -1905,25 +1994,56 @@ function drawRockField() {
 
 function drawMovingBlockers() {
   for (const blocker of getActiveMovingBlockers()) {
-    const left = blocker.x - blocker.width / 2;
-    const top = blocker.y - blocker.height / 2;
+    const bounds = getBlockerBounds(blocker);
+    const occupiedByPlayer = circleIntersectsRect(
+      player.x,
+      player.y + 8,
+      playerCollisionRadius,
+      bounds.left,
+      bounds.top,
+      bounds.right,
+      bounds.bottom,
+    );
+    const solid = isBlockerInActivePhase(blocker) && !occupiedByPlayer;
     context.save();
+    if (!solid) {
+      context.globalAlpha = 0.48;
+      context.strokeStyle = "#fff0c7";
+      context.lineWidth = 1.5;
+      context.setLineDash([4, 3]);
+      context.strokeRect(
+        bounds.left + 1,
+        bounds.top + 1,
+        blocker.width - 2,
+        blocker.height - 2,
+      );
+      context.restore();
+      continue;
+    }
     context.fillStyle = "rgba(83, 53, 37, 0.22)";
     context.beginPath();
-    context.ellipse(blocker.x, top + blocker.height + 3, blocker.width * 0.8, 4, 0, 0, Math.PI * 2);
+    context.ellipse(
+      blocker.x,
+      bounds.bottom + 3,
+      blocker.width * 0.8,
+      4,
+      0,
+      0,
+      Math.PI * 2,
+    );
     context.fill();
     context.fillStyle = "#79543d";
-    context.fillRect(left, top, blocker.width, blocker.height);
+    context.fillRect(bounds.left, bounds.top, blocker.width, blocker.height);
     context.fillStyle = "#b17b51";
-    context.fillRect(left + 3, top + 3, blocker.width - 6, blocker.height - 6);
+    context.fillRect(bounds.left + 3, bounds.top + 3, blocker.width - 6, blocker.height - 6);
     context.strokeStyle = "rgba(82, 54, 38, 0.75)";
     context.lineWidth = 1;
-    context.strokeRect(left + 1, top + 1, blocker.width - 2, blocker.height - 2);
+    context.strokeRect(bounds.left + 1, bounds.top + 1, blocker.width - 2, blocker.height - 2);
     context.beginPath();
-    context.moveTo(left + 4, blocker.y);
-    context.lineTo(left + blocker.width - 4, blocker.y);
-    context.moveTo(blocker.x, top + 4);
-    context.lineTo(blocker.x, top + blocker.height - 4);
+    context.moveTo(bounds.left + 4, blocker.y);
+    context.lineTo(bounds.right - 4, blocker.y);
+    context.moveTo(blocker.x, bounds.top + 4);
+    context.lineTo(blocker.x, bounds.bottom - 4);
     context.stroke();
     context.restore();
   }
@@ -2198,11 +2318,11 @@ function update(delta) {
     let blockedX = false;
     let blockedY = false;
     if (nextX !== player.x) {
-      if (!isBlockedAt(nextX, player.y + 8)) player.x = nextX;
+      if (!isPlayerPathBlocked(nextX, player.y)) player.x = nextX;
       else blockedX = true;
     }
     if (nextY !== player.y) {
-      if (!isBlockedAt(player.x, nextY + 8)) player.y = nextY;
+      if (!isPlayerPathBlocked(player.x, nextY)) player.y = nextY;
       else blockedY = true;
     }
     reportCollision(blockedX, blockedY, dx, dy);

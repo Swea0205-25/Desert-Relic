@@ -69,12 +69,14 @@ const levels = [
     timeLimit: 60,
   },
   {
-    id: "broken-arch",
+    id: "temple",
     index: "03",
-    title: "THE BROKEN ARCH",
-    label: "The Broken Arch",
-    start: { x: 535, y: 380 },
-    relics: [[450, 406], [265, 418], [780, 366]],
+    title: "THE ANCIENT TEMPLE",
+    label: "Ancient Temple",
+    start: { x: 535, y: 400 },
+    relics: [[664, 336]],
+    relicNames: ["Ancient Sigil"],
+    timeLimit: 45,
   },
   {
     id: "obelisk-road",
@@ -123,6 +125,14 @@ const obstacleTiles = [
   [22, 10], [23, 10], [24, 10], [25, 10], [26, 10], [27, 10], [28, 10],
   [2, 11], [6, 11], [10, 14], [14, 11], [19, 13], [28, 12],
 ];
+const templeObstacleTiles = new Set(
+  [
+    [16, 8], [17, 8], [18, 8], [19, 8], [20, 8], [21, 8],
+    [16, 9], [17, 9], [18, 9], [19, 9], [20, 9], [21, 9],
+    [16, 10], [17, 10], [18, 10], [21, 10],
+    [16, 11], [17, 11], [18, 11], [20, 11], [21, 11],
+  ].map(([column, row]) => `${column},${row}`),
+);
 const tileMap = createTileMap();
 const shiftingSandTiles = tileMap.tiles.map((row, rowIndex) =>
   row.map((type, column) =>
@@ -147,7 +157,16 @@ const sanctuarySandTiles = [
   { column: 20, row: 11, state: "safe", phaseOffset: 9.2 },
   { column: 24, row: 11, state: "safe", phaseOffset: 12 },
 ];
+const templeSandTiles = [
+  { column: 17, row: 12, state: "safe", phaseOffset: 1.2 },
+  { column: 18, row: 12, state: "safe", phaseOffset: 4.6 },
+  { column: 19, row: 12, state: "safe", phaseOffset: 2.5 },
+  { column: 19, row: 11, state: "safe", phaseOffset: 7.8 },
+  { column: 19, row: 10, state: "safe", phaseOffset: 10.4 },
+  { column: 20, row: 12, state: "safe", phaseOffset: 13 },
+];
 const sanctuaryActiveSandTiles = [...regularShiftingSandTiles, ...sanctuarySandTiles];
+const templeActiveSandTiles = [...regularShiftingSandTiles, ...templeSandTiles];
 const movingBlockers = [
   {
     x: 390,
@@ -181,6 +200,41 @@ const movingBlockers = [
     minY: 348,
     maxY: 390,
     period: 3.4,
+  },
+];
+const templeMovingBlockers = [
+  {
+    x: 560,
+    y: 400,
+    width: 18,
+    height: 20,
+    minX: 548,
+    maxX: 572,
+    minY: 400,
+    maxY: 400,
+    period: 3.9,
+  },
+  {
+    x: 624,
+    y: 368,
+    width: 34,
+    height: 12,
+    minX: 599,
+    maxX: 649,
+    minY: 368,
+    maxY: 368,
+    period: 4.4,
+  },
+  {
+    x: 624,
+    y: 336,
+    width: 14,
+    height: 12,
+    minX: 624,
+    maxX: 624,
+    minY: 310,
+    maxY: 362,
+    period: 3.2,
   },
 ];
 let movingBlockerElapsed = 0;

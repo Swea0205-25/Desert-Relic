@@ -28,7 +28,7 @@
             Follow the old roads. Find what the sands have kept.
           </p>
           <p class="selected-route">
-            SELECTED ROUTE <b id="selected-level-label">The Sunken Sanctuary</b>
+            SELECTED ROUTE <b id="selected-level-label">Training Trail</b>
           </p>
           <div class="menu-actions">
             <button class="menu-button menu-button-primary" id="play-button" type="button">
@@ -44,7 +44,7 @@
               <span>Sound</span><span class="sound-state">Off</span>
             </button>
           </div>
-          <p class="menu-footnote">WASD OR ARROW KEYS <span>·</span> THREE RELICS TO FIND</p>
+          <p class="menu-footnote" id="selected-level-hint">ONE RELIC <span>·</span> NO TIME LIMIT</p>
         </div>
       </dialog>
 
@@ -77,14 +77,14 @@
         <div class="canvas-wrap">
           <canvas
             id="game-canvas"
-            aria-label="A desert scene with dunes, ruins, a winding path, rocks, and three relics. Use the arrow keys or WASD to explore."
+            aria-label="A desert exploration scene with dunes, ruins, a winding path, rocks, and glowing relics. Use the arrow keys or WASD to explore."
             tabindex="0"
           >
             Your browser does not support HTML Canvas.
           </canvas>
           <div class="scene-label">
             <span class="scene-label-index" id="scene-index">01</span>
-            <span id="scene-title">THE SUNKEN SANCTUARY</span>
+            <span id="scene-title">THE TRAINING TRAIL</span>
           </div>
           <div class="sand-warning" id="sand-warning" role="status" aria-live="polite" hidden>
             <span aria-hidden="true">!</span>
@@ -92,7 +92,7 @@
           </div>
           <div class="scene-coordinates" aria-hidden="true">LAT 24°17′ N &nbsp; LON 13°42′ E</div>
           <p class="game-message" id="game-message" aria-live="polite">
-            Follow the ancient path to discover three lost relics.
+            Follow the marked trail to recover the Sun Seal.
           </p>
         </div>
         <div class="game-hud" role="group" aria-label="Expedition HUD">
@@ -150,18 +150,23 @@
         <h2 id="level-title">Level <em>Selection</em></h2>
         <p class="dialog-description">Choose a trail to begin your expedition.</p>
         <div class="level-list">
-          <button class="level-option" data-level-id="sanctuary" type="button">
+          <button class="level-option" data-level-id="training" type="button">
             <span class="level-number">01</span>
+            <span class="level-copy"><b>Training Trail</b><small>Learn movement and shifting sand · no timer</small></span>
+            <span class="level-arrow" aria-hidden="true">→</span>
+          </button>
+          <button class="level-option" data-level-id="sanctuary" type="button">
+            <span class="level-number">02</span>
             <span class="level-copy"><b>The Sunken Sanctuary</b><small>Three relics beneath the old temple</small></span>
             <span class="level-arrow" aria-hidden="true">→</span>
           </button>
           <button class="level-option" data-level-id="broken-arch" type="button">
-            <span class="level-number">02</span>
+            <span class="level-number">03</span>
             <span class="level-copy"><b>The Broken Arch</b><small>Trace the route through the fallen gate</small></span>
             <span class="level-arrow" aria-hidden="true">→</span>
           </button>
           <button class="level-option" data-level-id="obelisk-road" type="button">
-            <span class="level-number">03</span>
+            <span class="level-number">04</span>
             <span class="level-copy"><b>The Obelisk Road</b><small>Search the dunes for a hidden cache</small></span>
             <span class="level-arrow" aria-hidden="true">→</span>
           </button>
@@ -190,14 +195,32 @@
         <button class="dialog-close" data-close-dialog type="button" aria-label="Close how to play">×</button>
         <p class="menu-eyebrow">FIELD GUIDE <span>·</span> QUICK START</p>
         <h2 id="instructions-title">How to <em>Play</em></h2>
-        <p class="dialog-description">Three lost relics are scattered along the desert trail.</p>
+        <p class="dialog-description">Recover the relic while learning how to cross changing sand.</p>
         <ol class="instruction-list">
           <li><span>01</span><div><b>Explore</b><small>Move with WASD or the arrow keys.</small></div></li>
-          <li><span>02</span><div><b>Follow the trail</b><small>Look for the glowing relic markers near the ruins.</small></div></li>
-          <li><span>03</span><div><b>Collect them all</b><small>Walk close to each relic. Press P or Escape to pause.</small></div></li>
+          <li><span>02</span><div><b>Read the sand</b><small>Warning sand will shift and become blocked; wait or take the easy route around.</small></div></li>
+          <li><span>03</span><div><b>Recover the relic</b><small>Walk close to the glowing marker. Training has no timer.</small></div></li>
         </ol>
         <button class="menu-button menu-button-primary dialog-done" data-close-dialog type="button">
           <span>Got it</span><span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </dialog>
+
+    <dialog class="game-dialog tutorial-dialog" id="tutorial-dialog" aria-labelledby="tutorial-title">
+      <div class="dialog-card instructions-card">
+        <p class="menu-eyebrow">FIELD GUIDE <span>·</span> LEVEL 01</p>
+        <h2 id="tutorial-title">Training <em>Trail</em></h2>
+        <p class="dialog-description">
+          Find the Sun Seal on the marked path. This lesson has one relic and no time limit.
+        </p>
+        <ol class="instruction-list">
+          <li><span>01</span><div><b>Move and explore</b><small>Use WASD or the arrow keys to walk around the dunes.</small></div></li>
+          <li><span>02</span><div><b>Watch the sand</b><small>Warning tiles shift, then block briefly. Wait for them to settle or walk around.</small></div></li>
+          <li><span>03</span><div><b>Recover the relic</b><small>Follow the trail and walk close to the glowing Sun Seal.</small></div></li>
+        </ol>
+        <button class="menu-button menu-button-primary dialog-done" id="tutorial-start-button" type="button">
+          <span>Begin Training</span><span aria-hidden="true">→</span>
         </button>
       </div>
     </dialog>

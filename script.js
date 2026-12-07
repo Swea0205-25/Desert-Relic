@@ -3,6 +3,7 @@ const context = canvas.getContext("2d");
 const relicStatus = document.querySelector("#relic-count b");
 const relicPips = [...document.querySelectorAll("[data-relic-pip]")];
 const gameMessage = document.querySelector("#game-message");
+const selectedLevelHint = document.querySelector("#selected-level-hint");
 const hudLevel = document.querySelector("#hud-level");
 const hudScore = document.querySelector("#hud-score");
 const hudTimer = document.querySelector("#hud-timer");
@@ -12,6 +13,8 @@ const sandWarning = document.querySelector("#sand-warning");
 const mainMenu = document.querySelector("#main-menu");
 const levelDialog = document.querySelector("#level-dialog");
 const instructionsDialog = document.querySelector("#instructions-dialog");
+const tutorialDialog = document.querySelector("#tutorial-dialog");
+const tutorialStartButton = document.querySelector("#tutorial-start-button");
 const stateDialog = document.querySelector("#state-dialog");
 const stateEyebrow = document.querySelector("#state-eyebrow");
 const stateTitle = document.querySelector("#state-title");
@@ -44,8 +47,18 @@ const player = {
 };
 const levels = [
   {
-    id: "sanctuary",
+    id: "training",
     index: "01",
+    title: "THE TRAINING TRAIL",
+    label: "Training Trail",
+    start: { x: 155, y: 380 },
+    relics: [[310, 410]],
+    tutorial: true,
+    timeLimit: null,
+  },
+  {
+    id: "sanctuary",
+    index: "02",
     title: "THE SUNKEN SANCTUARY",
     label: "The Sunken Sanctuary",
     start: { x: 155, y: 380 },
@@ -53,7 +66,7 @@ const levels = [
   },
   {
     id: "broken-arch",
-    index: "02",
+    index: "03",
     title: "THE BROKEN ARCH",
     label: "The Broken Arch",
     start: { x: 535, y: 380 },
@@ -61,7 +74,7 @@ const levels = [
   },
   {
     id: "obelisk-road",
-    index: "03",
+    index: "04",
     title: "THE OBELISK ROAD",
     label: "The Obelisk Road",
     start: { x: 155, y: 380 },
@@ -71,13 +84,13 @@ const levels = [
 let selectedLevel = levels[0];
 let gameState = "menu";
 let score = 0;
-let timeRemaining = levelTimeLimit;
+let timeRemaining = selectedLevel.timeLimit ?? levelTimeLimit;
 let lastDisplayedSecond = Math.ceil(timeRemaining);
 const completedLevels = new Set();
 const relics = [
-  { x: 265, y: 418, collected: false },
-  { x: 535, y: 405, collected: false },
-  { x: 780, y: 366, collected: false },
+  { x: 310, y: 410, collected: false, active: true },
+  { x: 535, y: 405, collected: false, active: false },
+  { x: 780, y: 366, collected: false, active: false },
 ];
 const relicNames = ["Sun Seal", "Dune Scarab", "Ancient Sigil"];
 const collectionEffects = { rings: [], sparks: [], labels: [] };
@@ -118,6 +131,10 @@ const shiftingSandTiles = tileMap.tiles.map((row, rowIndex) =>
       : null,
   ),
 );
+const regularShiftingSandTiles = shiftingSandTiles.flat().filter(Boolean);
+const tutorialSandTiles = [
+  { column: 6, row: 13, state: "safe", phaseOffset: 0 },
+];
 const sandCycle = { elapsed: 0, duration: 14 };
 const keys = new Set();
 let previousTime = 0;
@@ -201,10 +218,26 @@ function getTileAt(column, row) {
   ) {
     return terrainTypes.blocked;
   }
+  if (selectedLevel.tutorial) {
+    const tutorialTile = tutorialSandTiles.find(
+      (tile) => tile.column === column && tile.row === row,
+    );
+    if (tutorialTile) return tutorialTile.state;
+    if (shiftingSandTiles[row][column]) return terrainTypes.sand;
+  }
   if (shiftingSandTiles[row][column]) {
     return shiftingSandTiles[row][column].state;
   }
   return tileMap.tiles[row][column];
+}
+
+function getActiveShiftingSandTiles() {
+  if (selectedLevel.tutorial) return tutorialSandTiles;
+  return regularShiftingSandTiles;
+}
+
+function activeRelics() {
+  return relics.filter((relic) => relic.active);
 }
 
 function getTileAtPosition(x, y) {
@@ -295,7 +328,7 @@ function canReachEveryRelic() {
     }
   }
 
-  return relics.every((relic) => {
+  return activeRelics().every((relic) => {
     if (relic.collected) return true;
     const column = Math.floor(relic.x / tileMap.tileSize);
     const row = Math.floor(relic.y / tileMap.tileSize);
@@ -308,13 +341,11 @@ function updateShiftingSand(delta) {
   sandCycle.elapsed += delta;
   const newlyBlocked = [];
 
-  for (const row of shiftingSandTiles) {
-    for (const tile of row) {
-      if (!tile) continue;
-      const nextState = getSandPhase(tile);
-      tile.state = nextState === "blocked" && playerOverTile(tile) ? "warning" : nextState;
-      if (tile.state === "blocked") newlyBlocked.push(tile);
-    }
+  const activeTiles = getActiveShiftingSandTiles();
+  for (const tile of activeTiles) {
+    const nextState = getSandPhase(tile);
+    tile.state = nextState === "blocked" && playerOverTile(tile) ? "warning" : nextState;
+    if (tile.state === "blocked") newlyBlocked.push(tile);
   }
 
   if (!canReachEveryRelic()) {
@@ -324,9 +355,7 @@ function updateShiftingSand(delta) {
     }
   }
 
-  const warningVisible = shiftingSandTiles.some((row) =>
-    row.some((tile) => tile && tile.state === "warning"),
-  );
+  const warningVisible = activeTiles.some((tile) => tile.state === "warning");
   sandWarning.hidden = !warningVisible;
 }
 
@@ -358,32 +387,51 @@ function loadLevel(level) {
       if (tile) tile.state = "safe";
     });
   });
+  tutorialSandTiles.forEach((tile) => {
+    tile.state = "safe";
+  });
   sandWarning.hidden = true;
   relics.forEach((relic, index) => {
-    relic.x = level.relics[index][0];
-    relic.y = level.relics[index][1];
+    const position = level.relics[index];
+    relic.active = Boolean(position);
+    if (position) {
+      relic.x = position[0];
+      relic.y = position[1];
+    }
     relic.collected = false;
   });
   sceneIndex.textContent = level.index;
   sceneTitle.textContent = level.title;
   selectedLevelLabel.textContent = level.label;
+  selectedLevelHint.textContent = level.tutorial
+    ? "ONE RELIC · NO TIME LIMIT"
+    : "WASD OR ARROW KEYS · THREE RELICS TO FIND";
   collectionEffects.rings.length = 0;
   collectionEffects.sparks.length = 0;
   collectionEffects.labels.length = 0;
-  gameMessage.textContent = "Follow the ancient path to discover three lost relics.";
+  gameMessage.textContent = level.tutorial
+    ? "Follow the marked trail to recover the Sun Seal."
+    : "Follow the ancient path to discover three lost relics.";
   updateHud();
 }
 
 function updateObjectiveTracker() {
-  const found = relics.filter((relic) => relic.collected).length;
-  relicStatus.textContent = `${found} / ${relics.length}`;
+  const availableRelics = activeRelics();
+  const found = availableRelics.filter((relic) => relic.collected).length;
+  relicStatus.textContent = `${found} / ${availableRelics.length}`;
   relicPips.forEach((pip, index) => {
-    pip.classList.toggle("is-collected", Boolean(relics[index] && relics[index].collected));
+    const relic = availableRelics[index];
+    pip.hidden = !relic;
+    pip.classList.toggle("is-collected", Boolean(relic && relic.collected));
   });
-  const remaining = relics.length - found;
+  const remaining = availableRelics.length - found;
   hudObjective.textContent = remaining
-    ? `Recover ${remaining} more relic${remaining === 1 ? "" : "s"} before time runs out.`
+    ? `Recover ${remaining} relic${remaining === 1 ? "" : "s"}${selectedLevel.timeLimit === null ? "." : " before time runs out."}`
     : "All relics recovered.";
+}
+
+function getLevelTimeLimit(level) {
+  return level.timeLimit === null ? null : levelTimeLimit;
 }
 
 function formatTime(seconds) {
@@ -396,7 +444,9 @@ function formatTime(seconds) {
 function updateHud() {
   hudLevel.textContent = `${selectedLevel.index} / ${String(levels.length).padStart(2, "0")}`;
   hudScore.textContent = score.toLocaleString();
-  hudTimer.textContent = formatTime(timeRemaining);
+  const hasTimeLimit = selectedLevel.timeLimit !== null;
+  hudTimer.textContent = hasTimeLimit ? formatTime(timeRemaining) : "NO LIMIT";
+  hudTimer.setAttribute("aria-label", hasTimeLimit ? "Time remaining" : "No time limit");
   updateObjectiveTracker();
 }
 
@@ -405,6 +455,7 @@ function setGameState(state) {
   keys.clear();
   expeditionStatus.textContent = {
     menu: "AWAITING DEPARTURE",
+    tutorial: "TRAINING BRIEFING",
     playing: "EXPEDITION IN PROGRESS",
     paused: "EXPEDITION PAUSED",
     completed: "ROUTE COMPLETE",
@@ -420,7 +471,9 @@ function showStateDialog(state) {
     paused: {
       eyebrow: "EXPEDITION PAUSED",
       title: "Take a breath",
-      description: `Time remaining: ${formatTime(timeRemaining)}. Your expedition is paused.`,
+      description: selectedLevel.timeLimit === null
+        ? "Your training is paused."
+        : `Time remaining: ${formatTime(timeRemaining)}. Your expedition is paused.`,
       primary: "Resume",
       secondary: "End Expedition",
     },
@@ -461,6 +514,13 @@ function pauseGame() {
   showStateDialog("paused");
 }
 
+function beginTutorial() {
+  if (gameState !== "tutorial") return;
+  tutorialDialog.close();
+  setGameState("playing");
+  canvas.focus();
+}
+
 function resumeGame() {
   if (gameState !== "paused") return;
   stateDialog.close();
@@ -480,7 +540,8 @@ function nextUncompletedLevel() {
 function completeCurrentLevel() {
   if (gameState !== "playing") return;
   completedLevels.add(selectedLevel.id);
-  const timeBonus = Math.ceil(timeRemaining) * 10;
+  const timeBonus =
+    selectedLevel.timeLimit === null ? 0 : Math.ceil(timeRemaining) * 10;
   score += timeBonus;
   gameMessage.textContent = `Route complete. +${timeBonus} time bonus.`;
   const nextState = completedLevels.size === levels.length ? "victory" : "completed";
@@ -507,7 +568,7 @@ function handleStatePrimaryAction() {
       return;
     }
     stateDialog.close();
-    timeRemaining = levelTimeLimit;
+    timeRemaining = getLevelTimeLimit(nextLevel) ?? 0;
     lastDisplayedSecond = Math.ceil(timeRemaining);
     loadLevel(nextLevel);
     setGameState("playing");
@@ -526,16 +587,17 @@ function handleStatePrimaryAction() {
 function collectRelic(relic, index) {
   relic.collected = true;
   const name = relicNames[index];
-  const found = relics.filter((item) => item.collected).length;
+  const availableRelics = activeRelics();
+  const found = availableRelics.filter((item) => item.collected).length;
   score += 100;
   updateHud();
   spawnCollectionEffect(relic, name);
   playChime();
   gameMessage.textContent =
-    found === relics.length
+    found === availableRelics.length
       ? "All relics recovered. Route complete."
-      : `${name} recovered (${found} / ${relics.length}). Keep following the old road.`;
-  if (found === relics.length) completeCurrentLevel();
+      : `${name} recovered (${found} / ${availableRelics.length}). Keep following the old road.`;
+  if (found === availableRelics.length) completeCurrentLevel();
 }
 
 function spawnCollectionEffect(relic, name) {
@@ -680,15 +742,21 @@ function setSoundEnabled(enabled) {
 function startGame(level = selectedLevel) {
   selectedLevel = level;
   score = 0;
-  timeRemaining = levelTimeLimit;
+  timeRemaining = getLevelTimeLimit(level) ?? 0;
   lastDisplayedSecond = Math.ceil(timeRemaining);
   completedLevels.clear();
   loadLevel(level);
-  setGameState("playing");
   if (stateDialog.open) stateDialog.close();
   if (levelDialog.open) levelDialog.close();
   if (mainMenu.open) mainMenu.close();
-  canvas.focus();
+  if (tutorialDialog.open) tutorialDialog.close();
+  if (level.tutorial) {
+    setGameState("tutorial");
+    tutorialDialog.showModal();
+  } else {
+    setGameState("playing");
+    canvas.focus();
+  }
 }
 
 function drawBackground() {
@@ -815,69 +883,66 @@ function drawPath() {
 
 function drawTileMap(time) {
   context.save();
-  for (let row = 9; row < tileMap.rows; row += 1) {
-    for (let column = 0; column < tileMap.columns; column += 1) {
-      const tile = shiftingSandTiles[row][column];
-      if (!tile) continue;
+  for (const tile of getActiveShiftingSandTiles()) {
+    const { column, row } = tile;
+    if (row < 9) continue;
+    const x = column * tileMap.tileSize;
+    const y = row * tileMap.tileSize;
+    context.fillStyle = {
+      safe: "rgba(216, 167, 107, 0.13)",
+      warning: "rgba(234, 173, 82, 0.38)",
+      shifting: "rgba(190, 117, 62, 0.34)",
+      blocked: "rgba(107, 65, 46, 0.43)",
+      settling: "rgba(205, 158, 105, 0.2)",
+    }[tile.state];
+    context.fillRect(x, y, tileMap.tileSize, tileMap.tileSize);
+    context.strokeStyle = tile.state === "warning"
+      ? "rgba(167, 93, 46, 0.8)"
+      : "rgba(245, 204, 148, 0.48)";
+    context.lineWidth = 1;
+    context.strokeRect(x + 1, y + 1, tileMap.tileSize - 2, tileMap.tileSize - 2);
 
-      const x = column * tileMap.tileSize;
-      const y = row * tileMap.tileSize;
-      context.fillStyle = {
-        safe: "rgba(216, 167, 107, 0.13)",
-        warning: "rgba(234, 173, 82, 0.38)",
-        shifting: "rgba(190, 117, 62, 0.34)",
-        blocked: "rgba(107, 65, 46, 0.43)",
-        settling: "rgba(205, 158, 105, 0.2)",
-      }[tile.state];
-      context.fillRect(x, y, tileMap.tileSize, tileMap.tileSize);
-      context.strokeStyle = tile.state === "warning"
-        ? "rgba(167, 93, 46, 0.8)"
-        : "rgba(245, 204, 148, 0.48)";
-      context.lineWidth = 1;
-      context.strokeRect(x + 1, y + 1, tileMap.tileSize - 2, tileMap.tileSize - 2);
-
-      if (tile.state === "shifting" || tile.state === "settling") {
-        context.strokeStyle = "rgba(255, 224, 172, 0.65)";
-        for (let line = 0; line < 2; line += 1) {
-          const offset = Math.sin(time / 190 + column + row + line) * 3;
-          const lineY = y + 11 + line * 10 + offset;
-          context.beginPath();
-          context.moveTo(x + 5, lineY);
-          context.quadraticCurveTo(x + 15, lineY - 3, x + 26, lineY);
-          context.stroke();
-        }
-        context.fillStyle = "rgba(255, 238, 195, 0.72)";
+    if (tile.state === "shifting" || tile.state === "settling") {
+      context.strokeStyle = "rgba(255, 224, 172, 0.65)";
+      for (let line = 0; line < 2; line += 1) {
+        const offset = Math.sin(time / 190 + column + row + line) * 3;
+        const lineY = y + 11 + line * 10 + offset;
         context.beginPath();
-        context.arc(x + 7 + ((time / 90 + row * 7) % 18), y + 26, 1.3, 0, Math.PI * 2);
-        context.fill();
-      } else if (tile.state === "warning") {
-        const pulse = 1 + Math.sin(time / 120 + column) * 0.08;
-        context.save();
-        context.translate(x + 16, y + 16);
-        context.scale(pulse, pulse);
-        context.fillStyle = "#a85d36";
-        context.beginPath();
-        context.moveTo(0, -9);
-        context.lineTo(9, 7);
-        context.lineTo(-9, 7);
-        context.closePath();
-        context.fill();
-        context.fillStyle = "#fff4df";
-        context.font = "bold 10px sans-serif";
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        context.fillText("!", 0, 2);
-        context.restore();
-      } else if (tile.state === "blocked") {
-        context.strokeStyle = "rgba(94, 51, 37, 0.75)";
-        context.lineWidth = 2;
-        context.beginPath();
-        context.moveTo(x + 8, y + 8);
-        context.lineTo(x + 24, y + 24);
-        context.moveTo(x + 24, y + 8);
-        context.lineTo(x + 8, y + 24);
+        context.moveTo(x + 5, lineY);
+        context.quadraticCurveTo(x + 15, lineY - 3, x + 26, lineY);
         context.stroke();
       }
+      context.fillStyle = "rgba(255, 238, 195, 0.72)";
+      context.beginPath();
+      context.arc(x + 7 + ((time / 90 + row * 7) % 18), y + 26, 1.3, 0, Math.PI * 2);
+      context.fill();
+    } else if (tile.state === "warning") {
+      const pulse = 1 + Math.sin(time / 120 + column) * 0.08;
+      context.save();
+      context.translate(x + 16, y + 16);
+      context.scale(pulse, pulse);
+      context.fillStyle = "#a85d36";
+      context.beginPath();
+      context.moveTo(0, -9);
+      context.lineTo(9, 7);
+      context.lineTo(-9, 7);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "#fff4df";
+      context.font = "bold 10px sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("!", 0, 2);
+      context.restore();
+    } else if (tile.state === "blocked") {
+      context.strokeStyle = "rgba(94, 51, 37, 0.75)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x + 8, y + 8);
+      context.lineTo(x + 24, y + 24);
+      context.moveTo(x + 24, y + 8);
+      context.lineTo(x + 8, y + 24);
+      context.stroke();
     }
   }
   context.restore();
@@ -1089,7 +1154,7 @@ function drawRockField() {
 }
 
 function drawRelic(relic, time, index) {
-  if (relic.collected) return;
+  if (!relic.active || relic.collected) return;
 
   const pulse = 1 + Math.sin(time / 300 + index * 1.8) * 0.08;
   const bob = Math.sin(time / 460 + index * 1.4) * 2;
@@ -1298,16 +1363,18 @@ function drawPlayer() {
 
 function update(delta) {
   if (gameState !== "playing") return;
-  timeRemaining = Math.max(0, timeRemaining - delta);
-  const displayedSecond = Math.ceil(timeRemaining);
-  if (displayedSecond !== lastDisplayedSecond) {
-    lastDisplayedSecond = displayedSecond;
-    hudTimer.textContent = formatTime(timeRemaining);
-  }
-  if (timeRemaining <= 0) {
-    setGameState("game-over");
-    showStateDialog("game-over");
-    return;
+  if (selectedLevel.timeLimit !== null) {
+    timeRemaining = Math.max(0, timeRemaining - delta);
+    const displayedSecond = Math.ceil(timeRemaining);
+    if (displayedSecond !== lastDisplayedSecond) {
+      lastDisplayedSecond = displayedSecond;
+      hudTimer.textContent = formatTime(timeRemaining);
+    }
+    if (timeRemaining <= 0) {
+      setGameState("game-over");
+      showStateDialog("game-over");
+      return;
+    }
   }
 
   updateShiftingSand(delta);
@@ -1351,7 +1418,7 @@ function update(delta) {
     player.moving = false;
   }
 
-  relics.forEach((relic, index) => {
+  activeRelics().forEach((relic, index) => {
     if (
       !relic.collected &&
       circlesOverlap(
@@ -1379,7 +1446,7 @@ function render(time) {
   drawPath();
   drawRuins();
   drawRockField();
-  relics.forEach((relic, index) => drawRelic(relic, time, index));
+  activeRelics().forEach((relic, index) => drawRelic(relic, time, index));
   drawPlayer();
   drawCollectionEffects();
   window.requestAnimationFrame(render);
@@ -1428,9 +1495,11 @@ document.querySelectorAll("[data-level-id]").forEach((button) => {
   });
 });
 pauseButton.addEventListener("click", pauseGame);
+tutorialStartButton.addEventListener("click", beginTutorial);
 statePrimary.addEventListener("click", handleStatePrimaryAction);
 stateSecondary.addEventListener("click", returnToMenu);
 stateDialog.addEventListener("cancel", (event) => event.preventDefault());
+tutorialDialog.addEventListener("cancel", (event) => event.preventDefault());
 soundButtons.forEach((button) => {
   button.addEventListener("click", () => setSoundEnabled(!soundEnabled));
 });

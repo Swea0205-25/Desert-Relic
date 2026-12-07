@@ -3,10 +3,21 @@ const context = canvas.getContext("2d");
 const relicStatus = document.querySelector("#relic-count b");
 const relicPips = [...document.querySelectorAll("[data-relic-pip]")];
 const gameMessage = document.querySelector("#game-message");
+const hudLevel = document.querySelector("#hud-level");
+const hudScore = document.querySelector("#hud-score");
+const hudTimer = document.querySelector("#hud-timer");
+const hudObjective = document.querySelector("#hud-objective");
+const pauseButton = document.querySelector("#pause-button");
 const sandWarning = document.querySelector("#sand-warning");
 const mainMenu = document.querySelector("#main-menu");
 const levelDialog = document.querySelector("#level-dialog");
 const instructionsDialog = document.querySelector("#instructions-dialog");
+const stateDialog = document.querySelector("#state-dialog");
+const stateEyebrow = document.querySelector("#state-eyebrow");
+const stateTitle = document.querySelector("#state-title");
+const stateDescription = document.querySelector("#state-description");
+const statePrimary = document.querySelector("#state-primary");
+const stateSecondary = document.querySelector("#state-secondary");
 const sceneIndex = document.querySelector("#scene-index");
 const sceneTitle = document.querySelector("#scene-title");
 const selectedLevelLabel = document.querySelector("#selected-level-label");
@@ -14,6 +25,7 @@ const expeditionStatus = document.querySelector("#expedition-status");
 const soundButtons = [...document.querySelectorAll("[data-sound-toggle]")];
 
 const scene = { width: 960, height: 490 };
+const levelTimeLimit = 90;
 const playerCollisionRadius = 7;
 const relicCollisionRadius = 18;
 const movementBounds = {
@@ -57,7 +69,11 @@ const levels = [
   },
 ];
 let selectedLevel = levels[0];
-let gameStarted = false;
+let gameState = "menu";
+let score = 0;
+let timeRemaining = levelTimeLimit;
+let lastDisplayedSecond = Math.ceil(timeRemaining);
+const completedLevels = new Set();
 const relics = [
   { x: 265, y: 418, collected: false },
   { x: 535, y: 405, collected: false },
@@ -288,7 +304,7 @@ function canReachEveryRelic() {
 }
 
 function updateShiftingSand(delta) {
-  if (!gameStarted) return;
+  if (gameState !== "playing") return;
   sandCycle.elapsed += delta;
   const newlyBlocked = [];
 
@@ -351,11 +367,11 @@ function loadLevel(level) {
   sceneIndex.textContent = level.index;
   sceneTitle.textContent = level.title;
   selectedLevelLabel.textContent = level.label;
-  updateObjectiveTracker();
   collectionEffects.rings.length = 0;
   collectionEffects.sparks.length = 0;
   collectionEffects.labels.length = 0;
   gameMessage.textContent = "Follow the ancient path to discover three lost relics.";
+  updateHud();
 }
 
 function updateObjectiveTracker() {
@@ -364,19 +380,162 @@ function updateObjectiveTracker() {
   relicPips.forEach((pip, index) => {
     pip.classList.toggle("is-collected", Boolean(relics[index] && relics[index].collected));
   });
+  const remaining = relics.length - found;
+  hudObjective.textContent = remaining
+    ? `Recover ${remaining} more relic${remaining === 1 ? "" : "s"} before time runs out.`
+    : "All relics recovered.";
+}
+
+function formatTime(seconds) {
+  const wholeSeconds = Math.ceil(seconds);
+  const minutes = Math.floor(wholeSeconds / 60);
+  const remainder = wholeSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+function updateHud() {
+  hudLevel.textContent = `${selectedLevel.index} / ${String(levels.length).padStart(2, "0")}`;
+  hudScore.textContent = score.toLocaleString();
+  hudTimer.textContent = formatTime(timeRemaining);
+  updateObjectiveTracker();
+}
+
+function setGameState(state) {
+  gameState = state;
+  keys.clear();
+  expeditionStatus.textContent = {
+    menu: "AWAITING DEPARTURE",
+    playing: "EXPEDITION IN PROGRESS",
+    paused: "EXPEDITION PAUSED",
+    completed: "ROUTE COMPLETE",
+    "game-over": "TIME EXPIRED",
+    victory: "EXPEDITION COMPLETE",
+  }[state];
+  pauseButton.disabled = state !== "playing";
+  updateHud();
+}
+
+function showStateDialog(state) {
+  const details = {
+    paused: {
+      eyebrow: "EXPEDITION PAUSED",
+      title: "Take a breath",
+      description: `Time remaining: ${formatTime(timeRemaining)}. Your expedition is paused.`,
+      primary: "Resume",
+      secondary: "End Expedition",
+    },
+    completed: {
+      eyebrow: "ROUTE COMPLETE",
+      title: "Relics recovered",
+      description: `Expedition score: ${score.toLocaleString()}. Choose the next trail to continue your expedition.`,
+      primary: "Next Route",
+      secondary: "Main Menu",
+    },
+    "game-over": {
+      eyebrow: "TIME EXPIRED",
+      title: "Expedition ended",
+      description: `The sands have closed the trail. Final score: ${score.toLocaleString()}.`,
+      primary: "Retry Expedition",
+      secondary: "Main Menu",
+    },
+    victory: {
+      eyebrow: "ALL ROUTES COMPLETE",
+      title: "Desert Relic found",
+      description: `You recovered every relic across all routes. Final score: ${score.toLocaleString()}.`,
+      primary: "New Expedition",
+      secondary: "Main Menu",
+    },
+  }[state];
+
+  stateEyebrow.textContent = details.eyebrow;
+  stateTitle.textContent = details.title;
+  stateDescription.textContent = details.description;
+  statePrimary.querySelector("span:first-child").textContent = details.primary;
+  stateSecondary.querySelector("span:first-child").textContent = details.secondary;
+  if (!stateDialog.open) stateDialog.showModal();
+}
+
+function pauseGame() {
+  if (gameState !== "playing") return;
+  setGameState("paused");
+  showStateDialog("paused");
+}
+
+function resumeGame() {
+  if (gameState !== "paused") return;
+  stateDialog.close();
+  setGameState("playing");
+  canvas.focus();
+}
+
+function nextUncompletedLevel() {
+  const currentIndex = levels.indexOf(selectedLevel);
+  for (let offset = 1; offset <= levels.length; offset += 1) {
+    const level = levels[(currentIndex + offset) % levels.length];
+    if (!completedLevels.has(level.id)) return level;
+  }
+  return null;
+}
+
+function completeCurrentLevel() {
+  if (gameState !== "playing") return;
+  completedLevels.add(selectedLevel.id);
+  const timeBonus = Math.ceil(timeRemaining) * 10;
+  score += timeBonus;
+  gameMessage.textContent = `Route complete. +${timeBonus} time bonus.`;
+  const nextState = completedLevels.size === levels.length ? "victory" : "completed";
+  setGameState(nextState);
+  showStateDialog(nextState);
+}
+
+function returnToMenu() {
+  if (stateDialog.open) stateDialog.close();
+  setGameState("menu");
+  mainMenu.showModal();
+}
+
+function handleStatePrimaryAction() {
+  if (gameState === "paused") {
+    resumeGame();
+    return;
+  }
+  if (gameState === "completed") {
+    const nextLevel = nextUncompletedLevel();
+    if (!nextLevel) {
+      setGameState("victory");
+      showStateDialog("victory");
+      return;
+    }
+    stateDialog.close();
+    timeRemaining = levelTimeLimit;
+    lastDisplayedSecond = Math.ceil(timeRemaining);
+    loadLevel(nextLevel);
+    setGameState("playing");
+    canvas.focus();
+    return;
+  }
+  if (gameState === "game-over") {
+    startGame(selectedLevel);
+    return;
+  }
+  if (gameState === "victory") {
+    startGame(levels[0]);
+  }
 }
 
 function collectRelic(relic, index) {
   relic.collected = true;
   const name = relicNames[index];
   const found = relics.filter((item) => item.collected).length;
-  updateObjectiveTracker();
+  score += 100;
+  updateHud();
   spawnCollectionEffect(relic, name);
   playChime();
   gameMessage.textContent =
     found === relics.length
-      ? "All relics recovered. The old route is yours again."
+      ? "All relics recovered. Route complete."
       : `${name} recovered (${found} / ${relics.length}). Keep following the old road.`;
+  if (found === relics.length) completeCurrentLevel();
 }
 
 function spawnCollectionEffect(relic, name) {
@@ -518,12 +677,17 @@ function setSoundEnabled(enabled) {
   if (soundEnabled) playChime();
 }
 
-function startGame() {
-  loadLevel(selectedLevel);
-  gameStarted = true;
-  expeditionStatus.textContent = "EXPEDITION IN PROGRESS";
-  keys.clear();
-  mainMenu.close();
+function startGame(level = selectedLevel) {
+  selectedLevel = level;
+  score = 0;
+  timeRemaining = levelTimeLimit;
+  lastDisplayedSecond = Math.ceil(timeRemaining);
+  completedLevels.clear();
+  loadLevel(level);
+  setGameState("playing");
+  if (stateDialog.open) stateDialog.close();
+  if (levelDialog.open) levelDialog.close();
+  if (mainMenu.open) mainMenu.close();
   canvas.focus();
 }
 
@@ -1133,6 +1297,19 @@ function drawPlayer() {
 }
 
 function update(delta) {
+  if (gameState !== "playing") return;
+  timeRemaining = Math.max(0, timeRemaining - delta);
+  const displayedSecond = Math.ceil(timeRemaining);
+  if (displayedSecond !== lastDisplayedSecond) {
+    lastDisplayedSecond = displayedSecond;
+    hudTimer.textContent = formatTime(timeRemaining);
+  }
+  if (timeRemaining <= 0) {
+    setGameState("game-over");
+    showStateDialog("game-over");
+    return;
+  }
+
   updateShiftingSand(delta);
   let dx = 0;
   let dy = 0;
@@ -1210,8 +1387,13 @@ function render(time) {
 
 function keyDown(event) {
   const key = event.key.toLowerCase();
+  if (gameState === "playing" && (key === "escape" || key === "p")) {
+    event.preventDefault();
+    pauseGame();
+    return;
+  }
   if (
-    gameStarted &&
+    gameState === "playing" &&
     ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"].includes(key)
   ) {
     event.preventDefault();
@@ -1228,7 +1410,7 @@ window.addEventListener("keydown", keyDown);
 window.addEventListener("keyup", keyUp);
 window.addEventListener("blur", () => keys.clear());
 
-document.querySelector("#play-button").addEventListener("click", startGame);
+document.querySelector("#play-button").addEventListener("click", () => startGame());
 document.querySelector("#level-select-button").addEventListener("click", () => {
   levelDialog.showModal();
 });
@@ -1242,11 +1424,13 @@ document.querySelectorAll("[data-level-id]").forEach((button) => {
   button.addEventListener("click", () => {
     const level = levels.find((item) => item.id === button.dataset.levelId);
     if (!level) return;
-    loadLevel(level);
-    levelDialog.close();
-    startGame();
+    startGame(level);
   });
 });
+pauseButton.addEventListener("click", pauseGame);
+statePrimary.addEventListener("click", handleStatePrimaryAction);
+stateSecondary.addEventListener("click", returnToMenu);
+stateDialog.addEventListener("cancel", (event) => event.preventDefault());
 soundButtons.forEach((button) => {
   button.addEventListener("click", () => setSoundEnabled(!soundEnabled));
 });
@@ -1264,6 +1448,7 @@ if (!AudioContextConstructor) {
 }
 
 resizeCanvas();
+setGameState("menu");
 mainMenu.showModal();
 document.querySelector("#play-button").focus();
 window.requestAnimationFrame(render);

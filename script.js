@@ -62,7 +62,8 @@ const levels = [
     title: "THE SUNKEN SANCTUARY",
     label: "The Sunken Sanctuary",
     start: { x: 155, y: 380 },
-    relics: [[265, 418], [535, 405], [780, 366]],
+    relics: [[780, 366]],
+    timeLimit: 60,
   },
   {
     id: "broken-arch",
@@ -135,6 +136,50 @@ const regularShiftingSandTiles = shiftingSandTiles.flat().filter(Boolean);
 const tutorialSandTiles = [
   { column: 6, row: 13, state: "safe", phaseOffset: 0 },
 ];
+const sanctuarySandTiles = [
+  { column: 6, row: 13, state: "safe", phaseOffset: 0.8 },
+  { column: 10, row: 12, state: "safe", phaseOffset: 3.6 },
+  { column: 15, row: 12, state: "safe", phaseOffset: 6.4 },
+  { column: 20, row: 11, state: "safe", phaseOffset: 9.2 },
+  { column: 24, row: 11, state: "safe", phaseOffset: 12 },
+];
+const sanctuaryActiveSandTiles = [...regularShiftingSandTiles, ...sanctuarySandTiles];
+const movingBlockers = [
+  {
+    x: 390,
+    y: 400,
+    width: 24,
+    height: 22,
+    minX: 390,
+    maxX: 390,
+    minY: 380,
+    maxY: 420,
+    period: 3.8,
+  },
+  {
+    x: 605,
+    y: 396,
+    width: 26,
+    height: 22,
+    minX: 578,
+    maxX: 632,
+    minY: 396,
+    maxY: 396,
+    period: 4.8,
+  },
+  {
+    x: 742.5,
+    y: 369,
+    width: 20,
+    height: 28,
+    minX: 742.5,
+    maxX: 742.5,
+    minY: 348,
+    maxY: 390,
+    period: 3.4,
+  },
+];
+let movingBlockerElapsed = 0;
 const sandCycle = { elapsed: 0, duration: 14 };
 const keys = new Set();
 let previousTime = 0;
@@ -218,13 +263,16 @@ function getTileAt(column, row) {
   ) {
     return terrainTypes.blocked;
   }
-  if (selectedLevel.tutorial) {
-    const tutorialTile = tutorialSandTiles.find(
-      (tile) => tile.column === column && tile.row === row,
-    );
-    if (tutorialTile) return tutorialTile.state;
-    if (shiftingSandTiles[row][column]) return terrainTypes.sand;
-  }
+  const levelSandTiles = selectedLevel.tutorial
+    ? tutorialSandTiles
+    : selectedLevel.id === "sanctuary"
+      ? sanctuarySandTiles
+      : [];
+  const levelSandTile = levelSandTiles.find(
+    (tile) => tile.column === column && tile.row === row,
+  );
+  if (levelSandTile) return levelSandTile.state;
+  if (selectedLevel.tutorial && shiftingSandTiles[row][column]) return terrainTypes.sand;
   if (shiftingSandTiles[row][column]) {
     return shiftingSandTiles[row][column].state;
   }
@@ -233,6 +281,7 @@ function getTileAt(column, row) {
 
 function getActiveShiftingSandTiles() {
   if (selectedLevel.tutorial) return tutorialSandTiles;
+  if (selectedLevel.id === "sanctuary") return sanctuaryActiveSandTiles;
   return regularShiftingSandTiles;
 }
 
@@ -283,6 +332,22 @@ function isBlockedAt(x, y) {
       }
     }
   }
+  if (
+    selectedLevel.id === "sanctuary" &&
+    movingBlockers.some((blocker) =>
+      circleIntersectsRect(
+        x,
+        y,
+        playerCollisionRadius,
+        blocker.x - blocker.width / 2,
+        blocker.y - blocker.height / 2,
+        blocker.x + blocker.width / 2,
+        blocker.y + blocker.height / 2,
+      ),
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -305,6 +370,32 @@ function playerOverTile(tile) {
     (tile.column + 1) * tileMap.tileSize,
     (tile.row + 1) * tileMap.tileSize,
   );
+}
+
+function updateMovingBlockers(delta) {
+  if (selectedLevel.id !== "sanctuary") return;
+  movingBlockerElapsed += delta;
+
+  for (const blocker of movingBlockers) {
+    const progress =
+      (Math.sin((movingBlockerElapsed / blocker.period) * Math.PI * 2) + 1) / 2;
+    const nextX = blocker.minX + (blocker.maxX - blocker.minX) * progress;
+    const nextY = blocker.minY + (blocker.maxY - blocker.minY) * progress;
+    if (
+      !circleIntersectsRect(
+        player.x,
+        player.y + 8,
+        playerCollisionRadius,
+        nextX - blocker.width / 2,
+        nextY - blocker.height / 2,
+        nextX + blocker.width / 2,
+        nextY + blocker.height / 2,
+      )
+    ) {
+      blocker.x = nextX;
+      blocker.y = nextY;
+    }
+  }
 }
 
 function canReachEveryRelic() {
@@ -390,6 +481,10 @@ function loadLevel(level) {
   tutorialSandTiles.forEach((tile) => {
     tile.state = "safe";
   });
+  sanctuarySandTiles.forEach((tile) => {
+    tile.state = "safe";
+  });
+  movingBlockerElapsed = 0;
   sandWarning.hidden = true;
   relics.forEach((relic, index) => {
     const position = level.relics[index];
@@ -405,13 +500,17 @@ function loadLevel(level) {
   selectedLevelLabel.textContent = level.label;
   selectedLevelHint.textContent = level.tutorial
     ? "ONE RELIC · NO TIME LIMIT"
-    : "WASD OR ARROW KEYS · THREE RELICS TO FIND";
+    : level.relics.length === 1
+      ? `ONE RELIC · ${level.timeLimit} SECOND LIMIT`
+      : "WASD OR ARROW KEYS · THREE RELICS TO FIND";
   collectionEffects.rings.length = 0;
   collectionEffects.sparks.length = 0;
   collectionEffects.labels.length = 0;
   gameMessage.textContent = level.tutorial
     ? "Follow the marked trail to recover the Sun Seal."
-    : "Follow the ancient path to discover three lost relics.";
+    : level.relics.length === 1
+      ? "Recover the Sun Seal near the sanctuary. Watch the moving blockers."
+      : "Follow the ancient path to discover three lost relics.";
   updateHud();
 }
 
@@ -431,7 +530,7 @@ function updateObjectiveTracker() {
 }
 
 function getLevelTimeLimit(level) {
-  return level.timeLimit === null ? null : levelTimeLimit;
+  return level.timeLimit === null ? null : level.timeLimit ?? levelTimeLimit;
 }
 
 function formatTime(seconds) {
@@ -1153,6 +1252,34 @@ function drawRockField() {
   drawRockCluster(896, 220, 0.58, "#b98258");
 }
 
+function drawMovingBlockers() {
+  if (selectedLevel.id !== "sanctuary") return;
+
+  for (const blocker of movingBlockers) {
+    const left = blocker.x - blocker.width / 2;
+    const top = blocker.y - blocker.height / 2;
+    context.save();
+    context.fillStyle = "rgba(83, 53, 37, 0.22)";
+    context.beginPath();
+    context.ellipse(blocker.x, top + blocker.height + 3, blocker.width * 0.8, 4, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#79543d";
+    context.fillRect(left, top, blocker.width, blocker.height);
+    context.fillStyle = "#b17b51";
+    context.fillRect(left + 3, top + 3, blocker.width - 6, blocker.height - 6);
+    context.strokeStyle = "rgba(82, 54, 38, 0.75)";
+    context.lineWidth = 1;
+    context.strokeRect(left + 1, top + 1, blocker.width - 2, blocker.height - 2);
+    context.beginPath();
+    context.moveTo(left + 4, blocker.y);
+    context.lineTo(left + blocker.width - 4, blocker.y);
+    context.moveTo(blocker.x, top + 4);
+    context.lineTo(blocker.x, top + blocker.height - 4);
+    context.stroke();
+    context.restore();
+  }
+}
+
 function drawRelic(relic, time, index) {
   if (!relic.active || relic.collected) return;
 
@@ -1378,6 +1505,7 @@ function update(delta) {
   }
 
   updateShiftingSand(delta);
+  updateMovingBlockers(delta);
   let dx = 0;
   let dy = 0;
 
@@ -1446,6 +1574,7 @@ function render(time) {
   drawPath();
   drawRuins();
   drawRockField();
+  drawMovingBlockers();
   activeRelics().forEach((relic, index) => drawRelic(relic, time, index));
   drawPlayer();
   drawCollectionEffects();

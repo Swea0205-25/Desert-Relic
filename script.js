@@ -59,11 +59,135 @@ const relics = [
   { x: 535, y: 405, collected: false },
   { x: 780, y: 366, collected: false },
 ];
+const terrainTypes = {
+  sand: "sand",
+  path: "path",
+  shifting: "shifting",
+  blocked: "blocked",
+};
+const routeCurves = [
+  [[55, 493], [132, 464], [170, 458], [230, 434]],
+  [[230, 434], [305, 404], [340, 380], [420, 392]],
+  [[420, 392], [489, 402], [493, 433], [567, 406]],
+  [[567, 406], [649, 376], [693, 348], [797, 365]],
+];
+const obstacleTiles = [
+  [4, 9], [5, 9], [4, 10], [5, 10],
+  [11, 9], [12, 9], [13, 9], [14, 9], [15, 9],
+  [11, 10], [12, 10], [13, 10], [14, 10], [15, 10],
+  [22, 9], [23, 9], [24, 9], [25, 9], [26, 9], [27, 9], [28, 9],
+  [22, 10], [23, 10], [24, 10], [25, 10], [26, 10], [27, 10], [28, 10],
+  [2, 11], [6, 11], [10, 14], [14, 11], [19, 13], [28, 12],
+];
+const tileMap = createTileMap();
 const keys = new Set();
 let previousTime = 0;
 const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
 let audioContext = null;
 let soundEnabled = false;
+
+function createTileMap() {
+  const tileSize = 32;
+  const columns = scene.width / tileSize;
+  const rows = Math.ceil(scene.height / tileSize);
+  const tiles = Array.from({ length: rows }, () =>
+    Array(columns).fill(terrainTypes.sand),
+  );
+  const shiftingPatches = [
+    [1, 10, 2, 2],
+    [8, 10, 2, 2],
+    [17, 13, 2, 1],
+    [25, 13, 3, 2],
+    [3, 14, 2, 1],
+  ];
+
+  for (const [startColumn, startRow, width, height] of shiftingPatches) {
+    for (let row = startRow; row < startRow + height; row += 1) {
+      for (let column = startColumn; column < startColumn + width; column += 1) {
+        tiles[row][column] = terrainTypes.shifting;
+      }
+    }
+  }
+
+  const pathSamples = [];
+  for (const curve of routeCurves) {
+    for (let step = 0; step <= 40; step += 1) {
+      const t = step / 40;
+      const inverse = 1 - t;
+      const x =
+        inverse ** 3 * curve[0][0] +
+        3 * inverse ** 2 * t * curve[1][0] +
+        3 * inverse * t ** 2 * curve[2][0] +
+        t ** 3 * curve[3][0];
+      const y =
+        inverse ** 3 * curve[0][1] +
+        3 * inverse ** 2 * t * curve[1][1] +
+        3 * inverse * t ** 2 * curve[2][1] +
+        t ** 3 * curve[3][1];
+      pathSamples.push([x, y]);
+    }
+  }
+
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const centerX = (column + 0.5) * tileSize;
+      const centerY = (row + 0.5) * tileSize;
+      const onPath = pathSamples.some(([x, y]) =>
+        Math.hypot(centerX - x, centerY - y) <= 38,
+      );
+      if (onPath) tiles[row][column] = terrainTypes.path;
+    }
+  }
+
+  for (const [column, row] of obstacleTiles) {
+    tiles[row][column] = terrainTypes.blocked;
+  }
+
+  return { tileSize, columns, rows, tiles };
+}
+
+function getTileAt(column, row) {
+  if (
+    column < 0 ||
+    column >= tileMap.columns ||
+    row < 0 ||
+    row >= tileMap.rows
+  ) {
+    return terrainTypes.blocked;
+  }
+  return tileMap.tiles[row][column];
+}
+
+function getTileAtPosition(x, y) {
+  const column = Math.floor(x / tileMap.tileSize);
+  const row = Math.floor(y / tileMap.tileSize);
+  if (
+    relics.some(
+      (relic) =>
+        !relic.collected &&
+        Math.floor(relic.x / tileMap.tileSize) === column &&
+        Math.floor(relic.y / tileMap.tileSize) === row,
+    )
+  ) {
+    return "relic";
+  }
+  return getTileAt(column, row);
+}
+
+function isBlockedAt(x, y) {
+  const radius = 7;
+  const minColumn = Math.floor((x - radius) / tileMap.tileSize);
+  const maxColumn = Math.floor((x + radius) / tileMap.tileSize);
+  const minRow = Math.floor((y - radius) / tileMap.tileSize);
+  const maxRow = Math.floor((y + radius) / tileMap.tileSize);
+
+  for (let row = minRow; row <= maxRow; row += 1) {
+    for (let column = minColumn; column <= maxColumn; column += 1) {
+      if (getTileAt(column, row) === terrainTypes.blocked) return true;
+    }
+  }
+  return false;
+}
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -207,32 +331,65 @@ function drawSandRipples() {
   context.restore();
 }
 
-function drawPath() {
-  const trace = () => {
-    context.beginPath();
-    context.moveTo(55, 493);
-    context.bezierCurveTo(132, 464, 170, 458, 230, 434);
-    context.bezierCurveTo(305, 404, 340, 380, 420, 392);
-    context.bezierCurveTo(489, 402, 493, 433, 567, 406);
-    context.bezierCurveTo(649, 376, 693, 348, 797, 365);
-  };
+function traceRoute() {
+  context.beginPath();
+  context.moveTo(routeCurves[0][0][0], routeCurves[0][0][1]);
+  for (const curve of routeCurves) {
+    context.bezierCurveTo(
+      curve[1][0],
+      curve[1][1],
+      curve[2][0],
+      curve[2][1],
+      curve[3][0],
+      curve[3][1],
+    );
+  }
+}
 
+function drawPath() {
   context.save();
   context.lineCap = "round";
   context.lineJoin = "round";
-  trace();
+  traceRoute();
   context.strokeStyle = "rgba(111, 69, 43, 0.2)";
   context.lineWidth = 73;
   context.stroke();
-  trace();
+  traceRoute();
   context.strokeStyle = "#dcb17a";
   context.lineWidth = 66;
   context.stroke();
-  trace();
+  traceRoute();
   context.strokeStyle = "rgba(248, 218, 169, 0.4)";
   context.lineWidth = 2;
   context.setLineDash([3, 10]);
   context.stroke();
+  context.restore();
+}
+
+function drawTileMap(time) {
+  context.save();
+  for (let row = 9; row < tileMap.rows; row += 1) {
+    for (let column = 0; column < tileMap.columns; column += 1) {
+      if (getTileAt(column, row) !== terrainTypes.shifting) continue;
+
+      const x = column * tileMap.tileSize;
+      const y = row * tileMap.tileSize;
+      context.fillStyle = "rgba(191, 122, 74, 0.2)";
+      context.fillRect(x, y, tileMap.tileSize, tileMap.tileSize);
+      context.strokeStyle = "rgba(245, 204, 148, 0.42)";
+      context.lineWidth = 1;
+      context.strokeRect(x + 1, y + 1, tileMap.tileSize - 2, tileMap.tileSize - 2);
+
+      for (let line = 0; line < 2; line += 1) {
+        const offset = Math.sin(time / 420 + column + row + line) * 2;
+        const lineY = y + 11 + line * 10 + offset;
+        context.beginPath();
+        context.moveTo(x + 5, lineY);
+        context.quadraticCurveTo(x + 15, lineY - 3, x + 26, lineY);
+        context.stroke();
+      }
+    }
+  }
   context.restore();
 }
 
@@ -604,17 +761,22 @@ function update(delta) {
         ? dx > 0 ? "right" : "left"
         : dy > 0 ? "down" : "up";
     const length = Math.hypot(dx, dy);
+    const terrain = getTileAtPosition(player.x, player.y + 8);
+    const speed = terrain === terrainTypes.shifting ? player.speed * 0.52 : player.speed;
+    const previousX = player.x;
+    const previousY = player.y;
     const nextX = Math.max(
       movementBounds.left,
-      Math.min(movementBounds.right, player.x + (dx / length) * player.speed * delta),
+      Math.min(movementBounds.right, player.x + (dx / length) * speed * delta),
     );
     const nextY = Math.max(
       movementBounds.top,
-      Math.min(movementBounds.bottom, player.y + (dy / length) * player.speed * delta),
+      Math.min(movementBounds.bottom, player.y + (dy / length) * speed * delta),
     );
-    player.moving = nextX !== player.x || nextY !== player.y;
-    player.x = nextX;
-    player.y = nextY;
+
+    if (!isBlockedAt(nextX, player.y + 8)) player.x = nextX;
+    if (!isBlockedAt(player.x, nextY + 8)) player.y = nextY;
+    player.moving = player.x !== previousX || player.y !== previousY;
     if (player.moving) player.walkTime += delta * 11;
   } else {
     player.moving = false;
@@ -640,6 +802,7 @@ function render(time) {
 
   update(delta);
   drawBackground();
+  drawTileMap(time);
   drawPath();
   drawRuins();
   drawRockField();

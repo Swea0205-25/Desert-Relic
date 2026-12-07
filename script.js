@@ -133,6 +133,11 @@ const templeObstacleTiles = new Set(
     [16, 11], [17, 11], [18, 11], [20, 11], [21, 11],
   ].map(([column, row]) => `${column},${row}`),
 );
+const templeRockTiles = new Set(
+  [[2, 11], [6, 11], [10, 14], [19, 13], [28, 12]].map(
+    ([column, row]) => `${column},${row}`,
+  ),
+);
 const tileMap = createTileMap();
 const shiftingSandTiles = tileMap.tiles.map((row, rowIndex) =>
   row.map((type, column) =>
@@ -219,19 +224,19 @@ const templeMovingBlockers = [
     y: 368,
     width: 34,
     height: 12,
-    minX: 599,
-    maxX: 649,
+    minX: 592,
+    maxX: 672,
     minY: 368,
     maxY: 368,
     period: 4.4,
   },
   {
-    x: 624,
+    x: 612,
     y: 336,
-    width: 14,
+    width: 12,
     height: 12,
-    minX: 624,
-    maxX: 624,
+    minX: 612,
+    maxX: 612,
     minY: 310,
     maxY: 362,
     period: 3.2,
@@ -330,11 +335,19 @@ function getTileAt(column, row) {
   ) {
     return terrainTypes.blocked;
   }
+  if (
+    selectedLevel.id === "temple" &&
+    templeObstacleTiles.has(`${column},${row}`)
+  ) {
+    return terrainTypes.blocked;
+  }
   const levelSandTiles = selectedLevel.tutorial
     ? tutorialSandTiles
     : selectedLevel.id === "sanctuary"
       ? sanctuarySandTiles
-      : [];
+      : selectedLevel.id === "temple"
+        ? templeSandTiles
+        : [];
   const levelSandTile = levelSandTiles.find(
     (tile) => tile.column === column && tile.row === row,
   );
@@ -343,13 +356,37 @@ function getTileAt(column, row) {
   if (shiftingSandTiles[row][column]) {
     return shiftingSandTiles[row][column].state;
   }
+  if (
+    selectedLevel.id === "temple" &&
+    tileMap.tiles[row][column] === terrainTypes.blocked &&
+    !templeRockTiles.has(`${column},${row}`)
+  ) {
+    return terrainTypes.sand;
+  }
   return tileMap.tiles[row][column];
 }
 
 function getActiveShiftingSandTiles() {
   if (selectedLevel.tutorial) return tutorialSandTiles;
   if (selectedLevel.id === "sanctuary") return sanctuaryActiveSandTiles;
+  if (selectedLevel.id === "temple") return templeActiveSandTiles;
   return regularShiftingSandTiles;
+}
+
+function getActiveMovingBlockers() {
+  if (selectedLevel.id === "sanctuary") return movingBlockers;
+  if (selectedLevel.id === "temple") return templeMovingBlockers;
+  return [];
+}
+
+function resetMovingBlockers() {
+  for (const blockers of [movingBlockers, templeMovingBlockers]) {
+    for (const blocker of blockers) {
+      blocker.x = (blocker.minX + blocker.maxX) / 2;
+      blocker.y = (blocker.minY + blocker.maxY) / 2;
+    }
+  }
+  movingBlockerElapsed = 0;
 }
 
 function activeRelics() {
@@ -399,20 +436,17 @@ function isBlockedAt(x, y) {
       }
     }
   }
-  if (
-    selectedLevel.id === "sanctuary" &&
-    movingBlockers.some((blocker) =>
-      circleIntersectsRect(
-        x,
-        y,
-        playerCollisionRadius,
-        blocker.x - blocker.width / 2,
-        blocker.y - blocker.height / 2,
-        blocker.x + blocker.width / 2,
-        blocker.y + blocker.height / 2,
-      ),
-    )
-  ) {
+  if (getActiveMovingBlockers().some((blocker) =>
+    circleIntersectsRect(
+      x,
+      y,
+      playerCollisionRadius,
+      blocker.x - blocker.width / 2,
+      blocker.y - blocker.height / 2,
+      blocker.x + blocker.width / 2,
+      blocker.y + blocker.height / 2,
+    ),
+  )) {
     return true;
   }
   return false;
@@ -440,10 +474,11 @@ function playerOverTile(tile) {
 }
 
 function updateMovingBlockers(delta) {
-  if (selectedLevel.id !== "sanctuary") return;
+  const activeBlockers = getActiveMovingBlockers();
+  if (activeBlockers.length === 0) return;
   movingBlockerElapsed += delta;
 
-  for (const blocker of movingBlockers) {
+  for (const blocker of activeBlockers) {
     const progress =
       (Math.sin((movingBlockerElapsed / blocker.period) * Math.PI * 2) + 1) / 2;
     const nextX = blocker.minX + (blocker.maxX - blocker.minX) * progress;
@@ -566,7 +601,10 @@ function loadLevel(level) {
   sanctuarySandTiles.forEach((tile) => {
     tile.state = "safe";
   });
-  movingBlockerElapsed = 0;
+  templeSandTiles.forEach((tile) => {
+    tile.state = "safe";
+  });
+  resetMovingBlockers();
   footstepSoundElapsed = 0;
   footstepDustElapsed = 0;
   collisionFeedbackCooldown = 0;
@@ -596,9 +634,11 @@ function loadLevel(level) {
   collectionEffects.labels.length = 0;
   gameMessage.textContent = level.tutorial
     ? "Follow the marked trail to recover the Sun Seal."
-    : level.relics.length === 1
-      ? "Recover the Sun Seal near the sanctuary. Watch the moving blockers."
-      : "Follow the ancient path to discover three lost relics.";
+    : level.id === "temple"
+      ? "Reach the Ancient Sigil through the narrow temple. Time the gates and shifting sand."
+      : level.relics.length === 1
+        ? "Recover the Sun Seal near the sanctuary. Watch the moving blockers."
+        : "Follow the ancient path to discover three lost relics.";
   updateHud();
 }
 
@@ -780,7 +820,7 @@ function handleStatePrimaryAction() {
 
 function collectRelic(relic, index) {
   relic.collected = true;
-  const name = relicNames[index];
+  const name = selectedLevel.relicNames?.[index] ?? relicNames[index];
   const availableRelics = activeRelics();
   const found = availableRelics.filter((item) => item.collected).length;
   score += 100;
@@ -1585,9 +1625,79 @@ function drawObelisk() {
 }
 
 function drawRuins() {
+  if (selectedLevel.id === "temple") {
+    drawAncientTemple();
+    return;
+  }
   drawObelisk();
   drawBrokenArch();
   drawMainSanctuary();
+}
+
+function drawAncientTemple() {
+  context.save();
+  context.fillStyle = "rgba(91, 52, 33, 0.22)";
+  context.beginPath();
+  context.ellipse(608, 354, 111, 16, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#986444";
+  context.fillRect(512, 264, 192, 88);
+  context.fillStyle = "#b17a50";
+  context.beginPath();
+  context.moveTo(500, 267);
+  context.lineTo(516, 237);
+  context.lineTo(700, 237);
+  context.lineTo(716, 267);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#d0a071";
+  context.fillRect(507, 264, 202, 7);
+  context.fillRect(518, 252, 180, 5);
+
+  context.fillStyle = "#a8734c";
+  context.fillRect(512, 344, 96, 12);
+  context.fillRect(640, 344, 64, 12);
+  context.fillStyle = "#c18a5d";
+  context.fillRect(576, 356, 96, 7);
+  context.fillRect(584, 363, 80, 7);
+  context.fillRect(592, 370, 64, 7);
+
+  context.fillStyle = "#714b37";
+  context.beginPath();
+  context.moveTo(608, 352);
+  context.lineTo(608, 300);
+  context.quadraticCurveTo(624, 276, 640, 300);
+  context.lineTo(640, 352);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "rgba(43, 35, 29, 0.42)";
+  context.fillRect(642, 319, 34, 33);
+  context.fillStyle = "rgba(244, 200, 129, 0.55)";
+  context.fillRect(642, 319, 2, 33);
+
+  for (const x of [530, 558, 676]) {
+    context.fillStyle = "#80563c";
+    context.fillRect(x, 273, 13, 70);
+    context.fillStyle = "#d2a071";
+    context.fillRect(x - 4, 269, 21, 6);
+    context.fillRect(x - 3, 340, 19, 5);
+    context.fillStyle = "rgba(244, 205, 157, 0.34)";
+    context.fillRect(x + 2, 281, 2, 52);
+  }
+
+  context.strokeStyle = "rgba(92, 56, 38, 0.52)";
+  context.lineWidth = 1.5;
+  for (const x of [550, 574, 652, 668]) {
+    context.beginPath();
+    context.moveTo(x, 281);
+    context.lineTo(x + 4, 286);
+    context.lineTo(x, 291);
+    context.lineTo(x - 4, 286);
+    context.closePath();
+    context.stroke();
+  }
+  context.restore();
 }
 
 function drawRockCluster(x, y, size, shade = "#a87551") {
@@ -1634,14 +1744,14 @@ function drawRockField() {
   drawRockCluster(471, 372, 0.67, "#ad7954");
   drawRockCluster(638, 435, 0.88, "#a57351");
   drawRockCluster(911, 388, 1.04, "#a16d4b");
-  drawRockCluster(597, 311, 0.62, "#b98258");
-  drawRockCluster(896, 220, 0.58, "#b98258");
+  if (selectedLevel.id !== "temple") {
+    drawRockCluster(597, 311, 0.62, "#b98258");
+    drawRockCluster(896, 220, 0.58, "#b98258");
+  }
 }
 
 function drawMovingBlockers() {
-  if (selectedLevel.id !== "sanctuary") return;
-
-  for (const blocker of movingBlockers) {
+  for (const blocker of getActiveMovingBlockers()) {
     const left = blocker.x - blocker.width / 2;
     const top = blocker.y - blocker.height / 2;
     context.save();

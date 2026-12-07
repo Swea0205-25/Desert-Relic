@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Explore the dunes and uncover the Desert Relic."
+    />
+    <meta name="theme-color" content="#f5eee2" />
+    <title>Desert Relic</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="wordmark" href="/" aria-label="Desert Relic home">
+          <span class="wordmark-mark" aria-hidden="true">✳</span>
+          <span>FIELD NOTES <span class="wordmark-divider">/</span> 07</span>
+        </a>
+        <div class="topbar-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>EXPEDITION IN PROGRESS</span>
+        </div>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">THE WESTERN FRONTIER <span>—</span> 24° 17′ N</p>
+          <h1 id="page-title">Desert <em>Relic</em></h1>
+        </div>
+        <p class="intro-note">
+          Somewhere beneath the shifting sands,<br />
+          a forgotten story waits to be found.
+        </p>
+      </section>
+
+      <section class="game-panel" aria-label="Desert Relic game">
+        <div class="canvas-wrap">
+          <canvas
+            id="game-canvas"
+            aria-label="A desert scene. Use the arrow keys or WASD to explore and find the relic."
+            tabindex="0"
+          >
+            Your browser does not support HTML Canvas.
+          </canvas>
+          <div class="scene-label">
+            <span class="scene-label-index">01</span>
+            <span>THE SUNKEN SANCTUARY</span>
+          </div>
+          <div class="relic-counter" aria-live="polite">
+            <span class="relic-icon" aria-hidden="true">◆</span>
+            <span id="relic-count">RELIC <b>0 / 1</b></span>
+          </div>
+          <div class="scene-coordinates" aria-hidden="true">LAT 24°17′ N &nbsp; LON 13°42′ E</div>
+          <p class="game-message" id="game-message" aria-live="polite">
+            Find the relic hidden among the ruins.
+          </p>
+        </div>
+        <footer class="game-controls">
+          <div class="control-hint">
+            <span class="key-group" aria-hidden="true">
+              <kbd>W</kbd><span class="key-row"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+            </span>
+            <span class="control-copy"><b>MOVE</b><span>Explore the dunes</span></span>
+          </div>
+          <span class="controls-divider" aria-hidden="true"></span>
+          <div class="control-hint">
+            <span class="key-group arrows" aria-hidden="true">
+              <kbd>↑</kbd><span class="key-row"><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+            </span>
+            <span class="control-copy"><b>OR USE ARROW KEYS</b><span>Walk close to the relic to collect it</span></span>
+          </div>
+          <span class="build-label">AN INTERACTIVE FIELD STUDY <span>·</span> 2025</span>
+        </footer>
+      </section>
+      <p class="page-footnote">A SMALL ADVENTURE THROUGH A VERY BIG DESERT.</p>
+    </main>
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>

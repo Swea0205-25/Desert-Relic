@@ -25,3 +25,12 @@ Test method: Manual browser testing of the local game
 Levels 1 and 2 are playable. No gameplay bugs were identified, so no source-code changes were needed for this test pass.
 
 This report records the Phase 13 validation only. It does not initialize Git or create a commit.
+
+## Follow-up Code Review
+
+The later architecture and HUD review found and fixed two startup/navigation inconsistencies:
+
+- The home wordmark used `/`, which resolved to the filesystem root when running the game from a local file. It now links to `./index.html`.
+- The static HUD fallback showed campaign values before JavaScript initialized. It now matches the default Training Trail: Level 1 of 4, no timer, one relic, and a disabled pause button.
+
+The home link, initial HUD, pause enablement, and browser load were rechecked with no JavaScript errors.

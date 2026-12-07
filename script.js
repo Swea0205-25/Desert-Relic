@@ -5,7 +5,11 @@ const gameMessage = document.querySelector("#game-message");
 
 const scene = { width: 960, height: 490 };
 const player = { x: 155, y: 380, speed: 190 };
-const relic = { x: 775, y: 359, collected: false };
+const relics = [
+  { x: 265, y: 418, collected: false },
+  { x: 535, y: 405, collected: false },
+  { x: 780, y: 366, collected: false },
+];
 const keys = new Set();
 let previousTime = 0;
 
@@ -26,31 +30,25 @@ function resizeCanvas() {
 
 function drawBackground() {
   const sky = context.createLinearGradient(0, 0, 0, scene.height);
-  sky.addColorStop(0, "#eebd83");
-  sky.addColorStop(0.52, "#f5d6a5");
-  sky.addColorStop(1, "#eab978");
+  sky.addColorStop(0, "#e9b27b");
+  sky.addColorStop(0.48, "#f4d3a0");
+  sky.addColorStop(1, "#f0ca91");
   context.fillStyle = sky;
   context.fillRect(0, 0, scene.width, scene.height);
 
   context.fillStyle = "rgba(255, 239, 192, 0.78)";
   context.beginPath();
-  context.arc(716, 128, 45, 0, Math.PI * 2);
+  context.arc(705, 116, 37, 0, Math.PI * 2);
   context.fill();
 
-  context.fillStyle = "rgba(255, 247, 215, 0.16)";
+  context.fillStyle = "rgba(255, 244, 211, 0.2)";
   context.beginPath();
-  context.arc(716, 128, 67, 0, Math.PI * 2);
+  context.arc(705, 116, 58, 0, Math.PI * 2);
   context.fill();
 
-  drawDune("#d9a46e", 240, 42, 0.1);
-  drawDune("#d39b66", 300, 54, 2.3);
-  drawDune("#c88b58", 366, 45, 4.2);
-
-  const ground = context.createLinearGradient(0, 340, 0, scene.height);
-  ground.addColorStop(0, "#d5a06a");
-  ground.addColorStop(1, "#bf8050");
-  context.fillStyle = ground;
-  context.fillRect(0, 340, scene.width, scene.height - 340);
+  drawDune("#d9a977", 218, 27, 1.1);
+  drawDune("#e0ad76", 278, 37, 2.7);
+  drawDune("#ce9461", 337, 34, 4.1);
   drawSandRipples();
 }
 
@@ -73,92 +71,286 @@ function drawDune(color, baseY, amplitude, phase) {
 
 function drawSandRipples() {
   context.save();
-  context.lineWidth = 1;
-  for (let index = 0; index < 19; index += 1) {
-    const x = (index * 173 + 28) % scene.width;
-    const y = 365 + ((index * 61) % 115);
-    context.strokeStyle = `rgba(255, 224, 172, ${0.12 + (index % 3) * 0.035})`;
+  context.lineWidth = 1.2;
+  for (let index = 0; index < 31; index += 1) {
+    const x = (index * 137 + 22) % scene.width;
+    const y = 347 + ((index * 47) % 135);
+    context.strokeStyle = `rgba(255, 226, 179, ${0.12 + (index % 3) * 0.035})`;
     context.beginPath();
-    context.moveTo(x, y);
-    context.quadraticCurveTo(x + 24, y - 5, x + 49, y);
+    context.moveTo(x - 9, y);
+    context.quadraticCurveTo(x + 5, y - 4, x + 22, y);
     context.stroke();
   }
   context.restore();
 }
 
-function drawRuin() {
+function drawPath() {
+  const trace = () => {
+    context.beginPath();
+    context.moveTo(55, 493);
+    context.bezierCurveTo(132, 464, 170, 458, 230, 434);
+    context.bezierCurveTo(305, 404, 340, 380, 420, 392);
+    context.bezierCurveTo(489, 402, 493, 433, 567, 406);
+    context.bezierCurveTo(649, 376, 693, 348, 797, 365);
+  };
+
   context.save();
-  context.fillStyle = "rgba(108, 65, 39, 0.16)";
-  context.beginPath();
-  context.ellipse(778, 356, 102, 14, 0, 0, Math.PI * 2);
-  context.fill();
-
-  context.fillStyle = "#9c6544";
-  context.fillRect(673, 251, 195, 91);
-  context.fillStyle = "#b47a51";
-  context.fillRect(689, 225, 160, 117);
-  context.fillStyle = "#c18a5c";
-  context.fillRect(682, 217, 174, 13);
-  context.fillRect(672, 244, 194, 11);
-
-  context.fillStyle = "#76503b";
-  context.fillRect(705, 270, 15, 72);
-  context.fillRect(765, 270, 15, 72);
-  context.fillRect(825, 270, 15, 72);
-  context.fillRect(781, 288, 33, 54);
-
-  context.fillStyle = "#83553a";
-  context.beginPath();
-  context.moveTo(704, 270);
-  context.quadraticCurveTo(712, 249, 720, 270);
-  context.fill();
-  context.beginPath();
-  context.moveTo(764, 270);
-  context.quadraticCurveTo(772, 249, 780, 270);
-  context.fill();
-  context.beginPath();
-  context.moveTo(824, 270);
-  context.quadraticCurveTo(832, 249, 840, 270);
-  context.fill();
-
-  context.fillStyle = "rgba(244, 202, 142, 0.27)";
-  context.fillRect(692, 231, 154, 4);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  trace();
+  context.strokeStyle = "rgba(111, 69, 43, 0.2)";
+  context.lineWidth = 73;
+  context.stroke();
+  trace();
+  context.strokeStyle = "#dcb17a";
+  context.lineWidth = 66;
+  context.stroke();
+  trace();
+  context.strokeStyle = "rgba(248, 218, 169, 0.4)";
+  context.lineWidth = 2;
+  context.setLineDash([3, 10]);
+  context.stroke();
   context.restore();
 }
 
-function drawRelic(time) {
+function drawMainSanctuary() {
+  context.save();
+  context.fillStyle = "rgba(104, 61, 38, 0.2)";
+  context.beginPath();
+  context.ellipse(795, 343, 127, 17, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#a76d49";
+  context.fillRect(711, 238, 180, 103);
+  context.fillStyle = "#bc8155";
+  context.beginPath();
+  context.moveTo(699, 241);
+  context.lineTo(719, 213);
+  context.lineTo(770, 218);
+  context.lineTo(799, 185);
+  context.lineTo(832, 216);
+  context.lineTo(882, 212);
+  context.lineTo(901, 241);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#d09a68";
+  context.fillRect(704, 237, 193, 9);
+  context.fillRect(716, 250, 171, 4);
+
+  context.fillStyle = "#76513e";
+  context.beginPath();
+  context.moveTo(778, 341);
+  context.lineTo(778, 288);
+  context.quadraticCurveTo(801, 253, 824, 288);
+  context.lineTo(824, 341);
+  context.closePath();
+  context.fill();
+
+  for (const x of [731, 759, 843, 871]) {
+    context.fillStyle = "#845a41";
+    context.fillRect(x, 254, 13, 87);
+    context.fillStyle = "#d0a071";
+    context.fillRect(x - 4, 250, 21, 7);
+    context.fillRect(x - 3, 338, 19, 5);
+    context.fillStyle = "rgba(238, 195, 143, 0.3)";
+    context.fillRect(x + 2, 261, 2, 69);
+  }
+
+  context.fillStyle = "#c18a5d";
+  context.fillRect(700, 341, 207, 9);
+  context.fillStyle = "#a36d4b";
+  context.fillRect(720, 350, 169, 5);
+
+  context.strokeStyle = "rgba(101, 63, 43, 0.45)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(719, 228);
+  context.lineTo(728, 219);
+  context.lineTo(725, 231);
+  context.moveTo(861, 223);
+  context.lineTo(856, 232);
+  context.lineTo(863, 238);
+  context.stroke();
+  context.restore();
+}
+
+function drawBrokenArch() {
+  context.save();
+  context.fillStyle = "rgba(104, 61, 38, 0.15)";
+  context.beginPath();
+  context.ellipse(425, 349, 83, 11, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#b17a52";
+  context.fillRect(365, 286, 17, 64);
+  context.fillRect(466, 277, 17, 73);
+  context.fillRect(356, 281, 35, 9);
+  context.fillRect(458, 272, 35, 9);
+
+  context.fillStyle = "#bd875c";
+  context.beginPath();
+  context.moveTo(367, 282);
+  context.lineTo(374, 256);
+  context.lineTo(412, 244);
+  context.lineTo(451, 257);
+  context.lineTo(476, 249);
+  context.lineTo(485, 278);
+  context.lineTo(466, 279);
+  context.lineTo(457, 267);
+  context.lineTo(414, 256);
+  context.lineTo(382, 269);
+  context.lineTo(382, 284);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#7b553f";
+  context.beginPath();
+  context.moveTo(398, 350);
+  context.lineTo(398, 311);
+  context.quadraticCurveTo(424, 276, 450, 311);
+  context.lineTo(450, 350);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "rgba(241, 197, 146, 0.3)";
+  context.fillRect(369, 292, 3, 50);
+  context.fillRect(470, 284, 3, 59);
+
+  context.strokeStyle = "#895d40";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(378, 263);
+  context.lineTo(388, 259);
+  context.lineTo(385, 270);
+  context.stroke();
+  context.restore();
+}
+
+function drawObelisk() {
+  context.save();
+  context.fillStyle = "rgba(100, 61, 39, 0.15)";
+  context.beginPath();
+  context.ellipse(169, 346, 39, 9, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#a6724e";
+  context.beginPath();
+  context.moveTo(150, 341);
+  context.lineTo(155, 282);
+  context.lineTo(169, 251);
+  context.lineTo(184, 282);
+  context.lineTo(189, 341);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#d1a071";
+  context.beginPath();
+  context.moveTo(169, 251);
+  context.lineTo(184, 282);
+  context.lineTo(189, 341);
+  context.lineTo(169, 341);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#845a3e";
+  context.fillRect(147, 339, 46, 7);
+
+  context.strokeStyle = "rgba(100, 61, 39, 0.55)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(169, 272);
+  context.lineTo(164, 289);
+  context.lineTo(171, 297);
+  context.lineTo(167, 312);
+  context.stroke();
+  context.restore();
+}
+
+function drawRuins() {
+  drawObelisk();
+  drawBrokenArch();
+  drawMainSanctuary();
+}
+
+function drawRockCluster(x, y, size, shade = "#a87551") {
+  context.save();
+  context.translate(x, y);
+  context.scale(size, size);
+  context.fillStyle = "rgba(92, 56, 37, 0.18)";
+  context.beginPath();
+  context.ellipse(0, 3, 27, 7, 0, 0, Math.PI * 2);
+  context.fill();
+
+  const rocks = [
+    { x: -18, y: -3, w: 17, h: 13 },
+    { x: 0, y: -8, w: 23, h: 18 },
+    { x: 19, y: -1, w: 15, h: 11 },
+  ];
+  for (const rock of rocks) {
+    context.fillStyle = shade;
+    context.beginPath();
+    context.moveTo(rock.x - rock.w, rock.y + rock.h / 2);
+    context.lineTo(rock.x - rock.w * 0.62, rock.y - rock.h * 0.4);
+    context.lineTo(rock.x - rock.w * 0.05, rock.y - rock.h);
+    context.lineTo(rock.x + rock.w * 0.65, rock.y - rock.h * 0.52);
+    context.lineTo(rock.x + rock.w, rock.y + rock.h / 2);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = "rgba(241, 195, 139, 0.3)";
+    context.beginPath();
+    context.moveTo(rock.x - rock.w * 0.62, rock.y - rock.h * 0.4);
+    context.lineTo(rock.x - rock.w * 0.05, rock.y - rock.h);
+    context.lineTo(rock.x + rock.w * 0.14, rock.y + rock.h * 0.05);
+    context.lineTo(rock.x - rock.w * 0.35, rock.y + rock.h * 0.12);
+    context.closePath();
+    context.fill();
+  }
+  context.restore();
+}
+
+function drawRockField() {
+  drawRockCluster(77, 383, 0.83, "#a87551");
+  drawRockCluster(213, 358, 0.7, "#b47e57");
+  drawRockCluster(344, 448, 0.92, "#9d6c4b");
+  drawRockCluster(471, 372, 0.67, "#ad7954");
+  drawRockCluster(638, 435, 0.88, "#a57351");
+  drawRockCluster(911, 388, 1.04, "#a16d4b");
+  drawRockCluster(597, 311, 0.62, "#b98258");
+  drawRockCluster(896, 220, 0.58, "#b98258");
+}
+
+function drawRelic(relic, time, index) {
   if (relic.collected) return;
 
-  const pulse = 1 + Math.sin(time / 330) * 0.09;
+  const pulse = 1 + Math.sin(time / 330 + index) * 0.09;
   context.save();
   context.translate(relic.x, relic.y);
   context.scale(pulse, pulse);
 
-  context.fillStyle = "rgba(255, 226, 150, 0.27)";
+  context.fillStyle = "rgba(255, 226, 150, 0.24)";
   context.beginPath();
   context.arc(0, 0, 22 + Math.sin(time / 250) * 2, 0, Math.PI * 2);
   context.fill();
 
   context.fillStyle = "#72503a";
   context.beginPath();
-  context.ellipse(0, 11, 12, 4, 0, 0, Math.PI * 2);
+  context.ellipse(0, 11, 14, 5, 0, 0, Math.PI * 2);
   context.fill();
 
   context.fillStyle = "#f4d68f";
   context.strokeStyle = "#a36a38";
   context.lineWidth = 2;
   context.beginPath();
-  context.moveTo(0, -13);
-  context.lineTo(10, -3);
+  context.moveTo(0, -15);
+  context.lineTo(11, -4);
   context.lineTo(0, 7);
-  context.lineTo(-10, -3);
+  context.lineTo(-11, -4);
   context.closePath();
   context.fill();
   context.stroke();
 
   context.fillStyle = "#ba8148";
   context.beginPath();
-  context.arc(0, -3, 3, 0, Math.PI * 2);
+  context.arc(0, -4, 3, 0, Math.PI * 2);
   context.fill();
   context.restore();
 }
@@ -220,10 +412,16 @@ function update(delta) {
   player.x = Math.max(20, Math.min(scene.width - 20, player.x));
   player.y = Math.max(315, Math.min(scene.height - 19, player.y));
 
-  if (!relic.collected && Math.hypot(player.x - relic.x, player.y - relic.y) < 27) {
-    relic.collected = true;
-    relicStatus.textContent = "1 / 1";
-    gameMessage.textContent = "Relic recovered. The desert keeps its secrets no longer.";
+  for (const relic of relics) {
+    if (!relic.collected && Math.hypot(player.x - relic.x, player.y - relic.y) < 27) {
+      relic.collected = true;
+      const collectedCount = relics.filter((item) => item.collected).length;
+      relicStatus.textContent = `${collectedCount} / ${relics.length}`;
+      gameMessage.textContent =
+        collectedCount === relics.length
+          ? "All relics recovered. The old route is yours again."
+          : `${collectedCount} of ${relics.length} relics found. Keep following the old road.`;
+    }
   }
 }
 
@@ -233,8 +431,10 @@ function render(time) {
 
   update(delta);
   drawBackground();
-  drawRuin();
-  drawRelic(time);
+  drawPath();
+  drawRuins();
+  drawRockField();
+  relics.forEach((relic, index) => drawRelic(relic, time, index));
   drawPlayer();
   window.requestAnimationFrame(render);
 }

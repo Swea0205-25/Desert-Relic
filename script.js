@@ -19,6 +19,8 @@ const stateDialog = document.querySelector("#state-dialog");
 const stateEyebrow = document.querySelector("#state-eyebrow");
 const stateTitle = document.querySelector("#state-title");
 const stateDescription = document.querySelector("#state-description");
+const stateTotalScore = document.querySelector("#state-total-score");
+const stateScoreValue = document.querySelector("#state-score-value");
 const statePrimary = document.querySelector("#state-primary");
 const stateSecondary = document.querySelector("#state-secondary");
 const sceneIndex = document.querySelector("#scene-index");
@@ -940,7 +942,7 @@ function showStateDialog(state) {
       eyebrow: "EXPEDITION PAUSED",
       title: "Take a breath",
       description: selectedLevel.timeLimit === null
-        ? "Your training is paused."
+        ? "Your training is paused. Take your time."
         : `Time remaining: ${formatTime(timeRemaining)}. Your expedition is paused.`,
       primary: "Resume",
       secondary: "End Expedition",
@@ -948,21 +950,21 @@ function showStateDialog(state) {
     completed: {
       eyebrow: "ROUTE COMPLETE",
       title: "Level complete",
-      description: `Relics recovered. Total score: ${score.toLocaleString()}. Continue to the next level.`,
+      description: "Relics recovered. Continue when you're ready for the next trail.",
       primary: "Continue",
       secondary: "Main Menu",
     },
     "game-over": {
       eyebrow: "TIME EXPIRED",
       title: "Game Over",
-      description: `The sands have closed the trail. Total score: ${score.toLocaleString()}.`,
+      description: "The sands have closed this trail. Restart the level or return to the main menu.",
       primary: "Restart Level",
       secondary: "Main Menu",
     },
     victory: {
       eyebrow: "FINAL VICTORY",
       title: "Final victory",
-      description: `The Desert Relic is restored to the obelisk. Total score: ${score.toLocaleString()}.`,
+      description: "The Desert Relic is restored to the obelisk. Your expedition is complete.",
       primary: "New Expedition",
       secondary: "Main Menu",
     },
@@ -971,6 +973,9 @@ function showStateDialog(state) {
   stateEyebrow.textContent = details.eyebrow;
   stateTitle.textContent = details.title;
   stateDescription.textContent = details.description;
+  stateTotalScore.hidden = false;
+  stateScoreValue.textContent = score.toLocaleString();
+  stateDialog.dataset.state = state;
   statePrimary.querySelector("span:first-child").textContent = details.primary;
   stateSecondary.querySelector("span:first-child").textContent = details.secondary;
   stateDialog.classList.toggle("is-final-victory", state === "victory");

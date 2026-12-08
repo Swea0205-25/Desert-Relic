@@ -25,6 +25,7 @@ const sceneIndex = document.querySelector("#scene-index");
 const sceneTitle = document.querySelector("#scene-title");
 const selectedLevelLabel = document.querySelector("#selected-level-label");
 const expeditionStatus = document.querySelector("#expedition-status");
+const progressStatus = document.querySelector("#progress-status");
 const soundButtons = [...document.querySelectorAll("[data-sound-toggle]")];
 
 const scene = { width: 960, height: 490 };
@@ -89,12 +90,34 @@ const levels = [
     timeLimit: 38,
   },
 ];
+const progressStorageKey = "desertRelicUnlockedLevel";
+function loadProgress() {
+  try {
+    const savedLevel = window.localStorage.getItem(progressStorageKey);
+    if (savedLevel === null) return 1;
+
+    const parsedLevel = Number(savedLevel);
+    if (!Number.isInteger(parsedLevel) || parsedLevel < 1 || parsedLevel > levels.length) {
+      console.error("Saved Desert Relic progression is invalid.");
+      progressStatus.textContent = "Saved progress is invalid. Starting at Level 1.";
+      return 1;
+    }
+
+    progressStatus.textContent = "Progress loaded from this device.";
+    return parsedLevel;
+  } catch (error) {
+    console.error("Could not load Desert Relic progression.", error);
+    progressStatus.textContent = "Local storage is unavailable. Progress may not persist.";
+    return 1;
+  }
+}
+
+let unlockedLevel = loadProgress();
 let selectedLevel = levels[0];
 let gameState = "menu";
 let score = 0;
 let timeRemaining = selectedLevel.timeLimit ?? levelTimeLimit;
 let lastDisplayedSecond = Math.ceil(timeRemaining);
-const completedLevels = new Set();
 const relics = [
   { x: 310, y: 410, collected: false, active: true },
   { x: 535, y: 405, collected: false, active: false },
@@ -842,6 +865,44 @@ function updateHud() {
   updateObjectiveTracker();
 }
 
+function updateLevelSelection() {
+  document.querySelectorAll("[data-level-id]").forEach((button) => {
+    const level = levels.find((item) => item.id === button.dataset.levelId);
+    if (!level) return;
+    const isUnlocked = Number(level.index) <= unlockedLevel;
+    const requiredLevel = String(Number(level.index) - 1).padStart(2, "0");
+    const status = button.querySelector("[data-level-status]");
+
+    button.disabled = !isUnlocked;
+    status.textContent = isUnlocked ? "UNLOCKED" : `LOCKED · COMPLETE LEVEL ${requiredLevel}`;
+    button.setAttribute(
+      "aria-label",
+      isUnlocked
+        ? `Level ${level.index}: ${level.label}`
+        : `Level ${level.index}: ${level.label}. Locked. Complete Level ${requiredLevel} first.`,
+    );
+  });
+}
+
+function saveProgress() {
+  try {
+    window.localStorage.setItem(progressStorageKey, String(unlockedLevel));
+    progressStatus.textContent = "Progress saved on this device.";
+  } catch (error) {
+    console.error("Could not save Desert Relic progression.", error);
+    progressStatus.textContent = "Progress could not be saved in this browser.";
+  }
+}
+
+function unlockNextLevel() {
+  const completedLevel = Number(selectedLevel.index);
+  if (completedLevel < unlockedLevel || completedLevel >= levels.length) return;
+
+  unlockedLevel = completedLevel + 1;
+  updateLevelSelection();
+  saveProgress();
+}
+
 function setGameState(state) {
   gameState = state;
   keys.clear();
@@ -926,19 +987,10 @@ function resumeGame() {
   canvas.focus();
 }
 
-function nextUncompletedLevel() {
-  const currentIndex = levels.indexOf(selectedLevel);
-  for (let offset = 1; offset <= levels.length; offset += 1) {
-    const level = levels[(currentIndex + offset) % levels.length];
-    if (!completedLevels.has(level.id)) return level;
-  }
-  return null;
-}
-
 function completeCurrentLevel() {
   if (gameState !== "playing") return;
   const isFinalRoute = selectedLevel.id === "obelisk-road";
-  completedLevels.add(selectedLevel.id);
+  unlockNextLevel();
   if (isFinalRoute) {
     spawnFinalVictoryEffect();
     playFinalVictorySound();
@@ -952,8 +1004,7 @@ function completeCurrentLevel() {
   gameMessage.textContent = isFinalRoute
     ? `The Desert Relic is restored. +${timeBonus} time bonus.`
     : `Route complete. +${timeBonus} time bonus.`;
-  const nextState =
-    isFinalRoute || completedLevels.size === levels.length ? "victory" : "completed";
+  const nextState = isFinalRoute ? "victory" : "completed";
   setGameState(nextState);
   showStateDialog(nextState);
 }
@@ -970,7 +1021,7 @@ function handleStatePrimaryAction() {
     return;
   }
   if (gameState === "completed") {
-    const nextLevel = nextUncompletedLevel();
+    const nextLevel = levels[levels.indexOf(selectedLevel) + 1];
     if (!nextLevel) {
       setGameState("victory");
       showStateDialog("victory");
@@ -1464,11 +1515,16 @@ function setSoundEnabled(enabled) {
 }
 
 function startGame(level = selectedLevel) {
+  const levelIndex = levels.indexOf(level);
+  if (levelIndex === -1 || levelIndex + 1 > unlockedLevel) {
+    progressStatus.textContent = "Complete the previous level before starting this route.";
+    if (!levelDialog.open) levelDialog.showModal();
+    return;
+  }
   selectedLevel = level;
   score = 0;
   timeRemaining = getLevelTimeLimit(level) ?? 0;
   lastDisplayedSecond = Math.ceil(timeRemaining);
-  completedLevels.clear();
   loadLevel(level);
   if (stateDialog.open) stateDialog.close();
   if (levelDialog.open) levelDialog.close();
@@ -2412,6 +2468,7 @@ window.addEventListener("blur", () => keys.clear());
 
 document.querySelector("#play-button").addEventListener("click", () => startGame());
 document.querySelector("#level-select-button").addEventListener("click", () => {
+  updateLevelSelection();
   levelDialog.showModal();
 });
 document.querySelector("#how-to-play-button").addEventListener("click", () => {
@@ -2449,6 +2506,7 @@ if (!AudioContextConstructor) {
   });
 }
 
+updateLevelSelection();
 resizeCanvas();
 setGameState("menu");
 mainMenu.showModal();

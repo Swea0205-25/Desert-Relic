@@ -116,8 +116,16 @@ let unlockedLevel = loadProgress();
 let selectedLevel = levels[0];
 let gameState = "menu";
 let score = 0;
+let navigationCollisions = 0;
 let timeRemaining = selectedLevel.timeLimit ?? levelTimeLimit;
 let lastDisplayedSecond = Math.ceil(timeRemaining);
+const scoring = {
+  relicCollection: 100,
+  levelCompletion: 250,
+  timePerSecond: 10,
+  navigationBase: 100,
+  navigationCollisionPenalty: 10,
+};
 const relics = [
   { x: 310, y: 410, collected: false, active: true },
   { x: 535, y: 405, collected: false, active: false },
@@ -794,6 +802,7 @@ function loadLevel(level) {
   footstepSoundElapsed = 0;
   footstepDustElapsed = 0;
   collisionFeedbackCooldown = 0;
+  navigationCollisions = 0;
   sandSoundCooldown = 0;
   worldEffects.particles.length = 0;
   worldEffects.rings.length = 0;
@@ -998,12 +1007,21 @@ function completeCurrentLevel() {
     spawnCompletionEffect();
     playCompletionSound();
   }
-  const timeBonus =
-    selectedLevel.timeLimit === null ? 0 : Math.ceil(timeRemaining) * 10;
-  score += timeBonus;
+  const completionBonus = scoring.levelCompletion;
+  const timeBonus = selectedLevel.timeLimit === null
+    ? 0
+    : Math.ceil(timeRemaining) * scoring.timePerSecond;
+  const relicBonus = activeRelics().length * scoring.relicCollection;
+  const navigationBonus = Math.max(
+    0,
+    scoring.navigationBase - navigationCollisions * scoring.navigationCollisionPenalty,
+  );
+  score += completionBonus + timeBonus + navigationBonus;
+  const scoreBreakdown =
+    `+${relicBonus} relic, +${completionBonus} completion, +${timeBonus} time, +${navigationBonus} navigation`;
   gameMessage.textContent = isFinalRoute
-    ? `The Desert Relic is restored. +${timeBonus} time bonus.`
-    : `Route complete. +${timeBonus} time bonus.`;
+    ? `The Desert Relic is restored. ${scoreBreakdown}.`
+    : `Route complete. ${scoreBreakdown}.`;
   const nextState = isFinalRoute ? "victory" : "completed";
   setGameState(nextState);
   showStateDialog(nextState);
@@ -1049,14 +1067,14 @@ function collectRelic(relic, index) {
   const name = selectedLevel.relicNames?.[index] ?? relicNames[index];
   const availableRelics = activeRelics();
   const found = availableRelics.filter((item) => item.collected).length;
-  score += 100;
+  score += scoring.relicCollection;
   updateHud();
   spawnCollectionEffect(relic, name);
   playRelicSound();
   gameMessage.textContent =
     found === availableRelics.length
-      ? "All relics recovered. Route complete."
-      : `${name} recovered (${found} / ${availableRelics.length}). Keep following the old road.`;
+      ? `All relics recovered. +${scoring.relicCollection} relic points.`
+      : `${name} recovered (${found} / ${availableRelics.length}). +${scoring.relicCollection} relic points.`;
   if (found === availableRelics.length) completeCurrentLevel();
 }
 
@@ -1244,6 +1262,7 @@ function spawnCollisionEffect(x, y, dx, dy) {
 function reportCollision(blockedX, blockedY, dx, dy) {
   if ((!blockedX && !blockedY) || collisionFeedbackCooldown > 0) return;
   collisionFeedbackCooldown = 0.3;
+  navigationCollisions += 1;
   const impactX = player.x + (blockedX ? Math.sign(dx) * 8 : 0);
   const impactY = player.y + 8 + (blockedY ? Math.sign(dy) * 8 : 0);
   spawnCollisionEffect(impactX, impactY, dx, dy);

@@ -116,6 +116,7 @@ let unlockedLevel = loadProgress();
 let selectedLevel = levels[0];
 let gameState = "menu";
 let score = 0;
+let levelStartingScore = 0;
 let navigationCollisions = 0;
 let timeRemaining = selectedLevel.timeLimit ?? levelTimeLimit;
 let lastDisplayedSecond = Math.ceil(timeRemaining);
@@ -946,22 +947,22 @@ function showStateDialog(state) {
     },
     completed: {
       eyebrow: "ROUTE COMPLETE",
-      title: "Relics recovered",
-      description: `Expedition score: ${score.toLocaleString()}. Choose the next trail to continue your expedition.`,
-      primary: "Next Route",
+      title: "Level complete",
+      description: `Relics recovered. Total score: ${score.toLocaleString()}. Continue to the next level.`,
+      primary: "Continue",
       secondary: "Main Menu",
     },
     "game-over": {
       eyebrow: "TIME EXPIRED",
-      title: "Expedition ended",
-      description: `The sands have closed the trail. Final score: ${score.toLocaleString()}.`,
-      primary: "Retry Expedition",
+      title: "Game Over",
+      description: `The sands have closed the trail. Total score: ${score.toLocaleString()}.`,
+      primary: "Restart Level",
       secondary: "Main Menu",
     },
     victory: {
       eyebrow: "FINAL VICTORY",
-      title: "The desert remembers",
-      description: `The Desert Relic is restored to the obelisk. Final score: ${score.toLocaleString()}.`,
+      title: "Final victory",
+      description: `The Desert Relic is restored to the obelisk. Total score: ${score.toLocaleString()}.`,
       primary: "New Expedition",
       secondary: "Main Menu",
     },
@@ -1049,12 +1050,14 @@ function handleStatePrimaryAction() {
     timeRemaining = getLevelTimeLimit(nextLevel) ?? 0;
     lastDisplayedSecond = Math.ceil(timeRemaining);
     loadLevel(nextLevel);
+    levelStartingScore = score;
     setGameState("playing");
     canvas.focus();
     return;
   }
   if (gameState === "game-over") {
-    startGame(selectedLevel);
+    score = levelStartingScore;
+    startGame(selectedLevel, { resetScore: false });
     return;
   }
   if (gameState === "victory") {
@@ -1533,7 +1536,7 @@ function setSoundEnabled(enabled) {
   }
 }
 
-function startGame(level = selectedLevel) {
+function startGame(level = selectedLevel, { resetScore = true } = {}) {
   const levelIndex = levels.indexOf(level);
   if (levelIndex === -1 || levelIndex + 1 > unlockedLevel) {
     progressStatus.textContent = "Complete the previous level before starting this route.";
@@ -1541,10 +1544,11 @@ function startGame(level = selectedLevel) {
     return;
   }
   selectedLevel = level;
-  score = 0;
+  if (resetScore) score = 0;
   timeRemaining = getLevelTimeLimit(level) ?? 0;
   lastDisplayedSecond = Math.ceil(timeRemaining);
   loadLevel(level);
+  levelStartingScore = score;
   if (stateDialog.open) stateDialog.close();
   if (levelDialog.open) levelDialog.close();
   if (mainMenu.open) mainMenu.close();

@@ -590,8 +590,9 @@ kbd {
   }
 
   .game-message {
-    bottom: 10px;
+    bottom: 29px;
     left: 11px;
+    max-width: calc(100% - 22px);
     font-size: 9px;
   }
 

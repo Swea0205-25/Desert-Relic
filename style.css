@@ -147,7 +147,7 @@ h1 em {
 #game-canvas {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 8.15;
+  aspect-ratio: 96 / 49;
   outline: none;
   cursor: crosshair;
 }
@@ -447,6 +447,60 @@ kbd {
 
 .build-label span {
   color: #bd7958;
+}
+
+.touch-control-wrap {
+  display: none;
+}
+
+.touch-controls button {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid #c9b396;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #fffdf7, #efe2cf);
+  box-shadow: 0 2px 0 #d9c6aa, 0 4px 8px rgba(80, 55, 33, 0.09);
+  color: #654d37;
+  cursor: pointer;
+  font: 600 18px/1 "DM Sans", sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 100ms ease, box-shadow 100ms ease, transform 100ms ease;
+}
+
+.touch-controls button:active,
+.touch-controls button.is-pressed {
+  transform: translateY(2px);
+  border-color: #9c5b3e;
+  background: #b15d3d;
+  box-shadow: 0 0 0 #d9c6aa, 0 1px 3px rgba(80, 55, 33, 0.14);
+  color: #fff8eb;
+}
+
+.touch-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.touch-controls button:focus-visible {
+  outline: 2px solid #a8583e;
+  outline-offset: 3px;
+}
+
+.touch-control-center {
+  display: grid;
+  place-items: center;
+  color: #b49b7a;
+  font-size: 15px;
+}
+
+.touch-control-hint {
+  color: #8d7b65;
+  font: 9px/1.5 var(--mono);
+  letter-spacing: 0.1em;
 }
 
 .page-footnote {
@@ -1336,10 +1390,43 @@ dialog {
   }
 }
 
+@media (pointer: coarse), (max-width: 760px) {
+  .game-controls {
+    display: flex;
+    justify-content: center;
+    min-height: 126px;
+    padding: 10px 14px;
+  }
+
+  .game-controls .control-hint,
+  .game-controls .controls-divider,
+  .game-controls .build-label {
+    display: none;
+  }
+
+  .touch-control-wrap {
+    display: flex;
+    align-items: center;
+    gap: clamp(16px, 6vw, 36px);
+  }
+
+  .touch-controls {
+    display: grid;
+    grid-template: repeat(3, 38px) / repeat(3, 38px);
+    gap: 3px;
+  }
+
+  .touch-controls button {
+    width: 38px;
+    height: 38px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-button,
   .level-option,
-  .pause-button {
+  .pause-button,
+  .touch-controls button {
     transition: none;
   }
 

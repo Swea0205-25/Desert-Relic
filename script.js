@@ -29,6 +29,7 @@ const selectedLevelLabel = document.querySelector("#selected-level-label");
 const expeditionStatus = document.querySelector("#expedition-status");
 const progressStatus = document.querySelector("#progress-status");
 const soundButtons = [...document.querySelectorAll("[data-sound-toggle]")];
+const touchDirectionButtons = [...document.querySelectorAll("[data-touch-direction]")];
 
 const scene = { width: 960, height: 490 };
 const levelTimeLimit = 90;
@@ -362,7 +363,12 @@ const finalMovingBlockers = [
 let movingBlockerElapsed = 0;
 const sandCycle = { elapsed: 0, duration: 14 };
 const keys = new Set();
-let previousTime = 0;
+const touchPointerKeys = new Map();
+const fixedUpdateStep = 1 / 60;
+let previousTime = null;
+let updateAccumulator = 0;
+let animationFrameId = null;
+let canvasDirty = true;
 const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
 let audioContext = null;
 let masterGain = null;
@@ -758,19 +764,37 @@ function updateShiftingSand(delta) {
   sandWarning.hidden = !warningVisible;
 }
 
+function requestCanvasRender() {
+  canvasDirty = true;
+  scheduleRender();
+}
+
+function clearMovementInput() {
+  keys.clear();
+  touchPointerKeys.clear();
+  touchDirectionButtons.forEach((button) => button.classList.remove("is-pressed"));
+}
+
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
+  if (bounds.width <= 0 || bounds.height <= 0) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(bounds.width * pixelRatio);
-  canvas.height = Math.round(bounds.height * pixelRatio);
+  const width = Math.round(bounds.width * pixelRatio);
+  const height = Math.round(bounds.height * pixelRatio);
+  if (canvas.width === width && canvas.height === height) return;
+
+  canvas.width = width;
+  canvas.height = height;
+  context.imageSmoothingEnabled = true;
   context.setTransform(
-    canvas.width / scene.width,
+    width / scene.width,
     0,
     0,
-    canvas.height / scene.height,
+    height / scene.height,
     0,
     0,
   );
+  requestCanvasRender();
 }
 
 function loadLevel(level) {
@@ -840,6 +864,7 @@ function loadLevel(level) {
           ? "Recover the Sun Seal near the sanctuary. Watch the moving blockers."
           : "Follow the ancient path to discover three lost relics.";
   updateHud();
+  requestCanvasRender();
 }
 
 function updateObjectiveTracker() {
@@ -917,7 +942,10 @@ function unlockNextLevel() {
 
 function setGameState(state) {
   gameState = state;
-  keys.clear();
+  clearMovementInput();
+  touchDirectionButtons.forEach((button) => {
+    button.disabled = state !== "playing";
+  });
   if (state !== "playing") {
     player.moving = false;
     footstepSoundElapsed = 0;
@@ -934,6 +962,7 @@ function setGameState(state) {
   }[state];
   pauseButton.disabled = state !== "playing";
   updateHud();
+  requestCanvasRender();
 }
 
 function showStateDialog(state) {
@@ -2451,10 +2480,40 @@ function update(delta) {
 }
 
 function render(time) {
-  const delta = Math.min((time - previousTime) / 1000 || 0, 0.05);
-  previousTime = time;
+  animationFrameId = null;
+  if (document.hidden) {
+    previousTime = null;
+    updateAccumulator = 0;
+    return;
+  }
 
-  update(delta);
+  const delta = previousTime === null
+    ? 0
+    : Math.min(Math.max((time - previousTime) / 1000, 0), 0.05);
+  previousTime = time;
+  if (gameState === "playing" || hasActiveEffects()) {
+    updateAccumulator = Math.min(updateAccumulator + delta, fixedUpdateStep * 3);
+    while (updateAccumulator >= fixedUpdateStep) {
+      update(fixedUpdateStep);
+      updateAccumulator -= fixedUpdateStep;
+      if (gameState !== "playing" && !hasActiveEffects()) {
+        updateAccumulator = 0;
+        break;
+      }
+    }
+  } else {
+    updateAccumulator = 0;
+  }
+
+  const shouldContinue = gameState === "playing" || hasActiveEffects();
+  if (canvasDirty || shouldContinue) {
+    drawScene(time);
+    canvasDirty = false;
+  }
+  if (shouldContinue) scheduleRender();
+}
+
+function drawScene(time) {
   drawBackground();
   drawTileMap(time);
   drawPath();
@@ -2466,7 +2525,23 @@ function render(time) {
   drawPlayer();
   drawCollectionEffects();
   drawWorldEffects();
-  window.requestAnimationFrame(render);
+}
+
+function hasActiveEffects() {
+  return (
+    collectionEffects.rings.length > 0 ||
+    collectionEffects.sparks.length > 0 ||
+    collectionEffects.labels.length > 0 ||
+    worldEffects.particles.length > 0 ||
+    worldEffects.rings.length > 0 ||
+    player.bump > 0
+  );
+}
+
+function scheduleRender() {
+  if (animationFrameId === null && !document.hidden) {
+    animationFrameId = window.requestAnimationFrame(render);
+  }
 }
 
 function keyDown(event) {
@@ -2489,10 +2564,55 @@ function keyUp(event) {
   keys.delete(event.key.toLowerCase());
 }
 
+function pressTouchDirection(event) {
+  if (gameState !== "playing" || event.button !== 0) return;
+  event.preventDefault();
+  const button = event.currentTarget;
+  const key = button.dataset.touchDirection;
+  touchPointerKeys.set(event.pointerId, { key, button });
+  keys.add(key);
+  button.classList.add("is-pressed");
+  button.setPointerCapture(event.pointerId);
+}
+
+function releaseTouchDirection(event) {
+  const activePointer = touchPointerKeys.get(event.pointerId);
+  if (!activePointer) return;
+  touchPointerKeys.delete(event.pointerId);
+  if (![...touchPointerKeys.values()].some(({ key }) => key === activePointer.key)) {
+    keys.delete(activePointer.key);
+  }
+  if (![...touchPointerKeys.values()].some(({ button }) => button === activePointer.button)) {
+    activePointer.button.classList.remove("is-pressed");
+  }
+}
+
+function handleVisibilityChange() {
+  clearMovementInput();
+  previousTime = null;
+  updateAccumulator = 0;
+  if (document.hidden) {
+    if (gameState === "playing") pauseGame();
+    return;
+  }
+  requestCanvasRender();
+}
+
+const canvasResizeObserver = "ResizeObserver" in window
+  ? new ResizeObserver(resizeCanvas)
+  : null;
+if (canvasResizeObserver) canvasResizeObserver.observe(canvas);
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", keyDown);
 window.addEventListener("keyup", keyUp);
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", clearMovementInput);
+document.addEventListener("visibilitychange", handleVisibilityChange);
+touchDirectionButtons.forEach((button) => {
+  button.addEventListener("pointerdown", pressTouchDirection);
+  button.addEventListener("pointerup", releaseTouchDirection);
+  button.addEventListener("pointercancel", releaseTouchDirection);
+  button.addEventListener("lostpointercapture", releaseTouchDirection);
+});
 
 document.querySelector("#play-button").addEventListener("click", () => startGame());
 document.querySelector("#level-select-button").addEventListener("click", () => {
@@ -2503,7 +2623,10 @@ document.querySelector("#how-to-play-button").addEventListener("click", () => {
   instructionsDialog.showModal();
 });
 document.querySelectorAll("[data-close-dialog]").forEach((button) => {
-  button.addEventListener("click", () => button.closest("dialog").close());
+  button.addEventListener("click", () => {
+    button.closest("dialog").close();
+    requestCanvasRender();
+  });
 });
 document.querySelectorAll("[data-level-id]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -2523,7 +2646,10 @@ soundButtons.forEach((button) => {
 });
 [levelDialog, instructionsDialog].forEach((dialog) => {
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close();
+    if (event.target === dialog) {
+      dialog.close();
+      requestCanvasRender();
+    }
   });
 });
 mainMenu.addEventListener("cancel", (event) => event.preventDefault());
@@ -2539,4 +2665,3 @@ resizeCanvas();
 setGameState("menu");
 mainMenu.showModal();
 document.querySelector("#play-button").focus();
-window.requestAnimationFrame(render);
